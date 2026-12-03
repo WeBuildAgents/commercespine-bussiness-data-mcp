@@ -89,7 +89,7 @@ test('MCP relays independent API capabilities and exact approvals using the agen
  const approvals = calls.filter(({path}) => path.endsWith('/approve'));
  assert.equal(approvals.length,2);
  assert.ok(approvals.every(({options}) => options.headers.authorization === 'Bearer private-agent'));
- assert.deepEqual(JSON.parse(approvals[0].options.body),decision);
+ assert.deepEqual(JSON.parse(approvals[0].options.body),{...decision,delegated:true});
 });
 
 test('independent stdio clients sharing protected state rotate an expired refresh session only once',async t=>{
