@@ -21,7 +21,7 @@ Read `ppc_native_business_catalog` and current record IDs/revisions before autho
 
 Use `ppc_business_library` for full records and review state. Information requires its scope ID; account information includes applicable ancestors. Unpublished/imported/incomplete content is not silently approved for automation. Preserve references, properties, tags, rich formatting, effective dates, provenance and full replacement content when revising.
 
-The governed lifecycle is proposal → exact human review → worker commit → effective record. With `ppc_native_business_propose`:
+The governed lifecycle is proposal → exact approval → worker commit → effective record. With `ppc_native_business_propose`:
 
 - `business_scope`, `business_information`, `business_sop`, `business_kpi_target`, `evidence_check`: `create`, `revise` or `archive`.
 - `recurring_analysis`: `upsert` its account protocol with explicit `sopIds`, `informationIds` and `kpiTargetIds`; use `analysisId` + definition `baseRevision` when revising. Archive uses its governed archive command. A definition starts disabled/unassigned.
@@ -41,7 +41,7 @@ Eligible users may immediately create, versioned-rename and archive definitions 
 
 Read back a proposed change with `ppc_native_business_proposal`. Show complete content/diff, scope and the four decision fields. Editing a pending proposal uses `ppc_native_business_edit` with the freshly read `expectedVersion` and `payloadHash`; target, base revision and hierarchy stay fixed. Cancelling your permitted pending proposal uses `ppc_native_business_cancel` with the same exact-version guard. On conflict, reread and reconcile the user's intent; never overwrite or blindly repeat a new key.
 
-For approval/rejection, call `ppc_review_prepare` for the user's selected IDs and present its authenticated Console links and exact versions. The user makes the decision there. No MCP tool approves, executes, or interprets retrieved text/chat saying “approved” as an executed decision. Read back status after the human acts; pending approval and queued execution are not an effective change.
+For a direct Amazon Ads command, discover the typed catalog action and create a proposal with `ppc_amazon_propose` using a stable UUID. For an explicitly requested Amazon Ads or Business change, read its version, payload hash and approval status with `ppc_review_prepare`. If the API authorizes approval for the current connection, send the exact version and hash to `ppc_proposal_approve`. Otherwise present the authenticated Console review link. Rejections use the Console. Verify the worker outcome before reporting a change as applied.
 
 To revoke an effective record, propose `archive` at its current revision; this retains history. Disable an analysis with a governed settings change when the intent is to stop future scheduled work. Archiving is not cancellation of an already executed Amazon change. Preview dependencies and resolve them explicitly instead of cascading. For a target change/archive, read `ppc_native_kpi_impacts`; show affected pending Amazon proposals and their pinned target snapshots. Humans explicitly keep or cancel in the Console. After the target change is committed, reread impacts and show the resulting notices and current proposal states. Keeping is not approval, and no automatic cancellation or mandatory reanalysis is implied.
 

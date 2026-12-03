@@ -33,7 +33,7 @@ Restart your client. Ask it to call `ppc_connect`, open the returned local brows
 - **Automation:** discover assigned recurring analyses; read the linked approved SOPs, Business Data and KPI targets; claim the intended occurrence; collect evidence; prepare KPI-linked proposals following its protocol; save the run outcome and read back its history.
 - **Business and ad hoc analysis:** discover accessible accounts and the data catalog; analyze a defined reporting period; read and propose revisions to Business items and rich documents; reuse organization-wide tags and property names; provide exact review links.
 
-Skills are available as `sellerplex-automation` and `sellerplex-business` in CLI clients. All clients can use MCP resources, prompts and `ppc_workflow_guide`. Human approval/rejection and revocation remain in the authenticated Commerce Spine Console. The MCP prepares changes and links to review; it does not approve or execute Amazon changes.
+Skills are available as `sellerplex-automation` and `sellerplex-business` in CLI clients. All clients can use MCP resources, prompts and `ppc_workflow_guide`. The API reports approval capability separately for Amazon Ads and Business Data. Role permissions and the token’s delegation in the Console control which proposals the MCP can approve. The worker applies the exact approved version. `ppc_review_prepare` returns the Console review link when the API requires a human decision.
 
 Installation creates no schedule. Choose accounts, timezone and cadence before setting up a runner. The machine, client and connection must remain available for scheduled work. Local stdio bundles do not create a Claude web connector.
 
@@ -45,7 +45,7 @@ npm test
 node scripts/build-release.mjs
 ```
 
-Then, in `artifacts/commercespine-mcp-0.3.3`, run `npm ci --omit=dev --ignore-scripts`. Return to the repository root and run `node test/distribution-smoke.mjs artifacts/commercespine-mcp-0.3.3`. The release workflow validates the manifest with the official MCPB packager, packages the runtime and publishes checksummed assets only after tests pass.
+Then, in `artifacts/commercespine-mcp-0.3.4`, run `npm ci --omit=dev --ignore-scripts`. Return to the repository root and run `node test/distribution-smoke.mjs artifacts/commercespine-mcp-0.3.4`. The release workflow validates the manifest with the official MCPB packager, packages the runtime and publishes checksummed assets only after tests pass.
 
 Tests cover stdio discovery, workflow resources, local browser authentication, credential redaction/storage, refresh locking and restricted API routing using fixtures. Distribution checks run the packaged server from an isolated directory. These checks do not constitute a recipient's real-account login, production backend rollout or cross-platform client UI certification.
 
