@@ -26,11 +26,12 @@ test('scoped information uses the production cursor-only contract and rejects un
  assert.equal(calls.length,1);
 });
 
-test('native MCP negotiation exposes both complete workflows and no legacy or approval primitives',async t=>{
+test('native MCP negotiation exposes both workflows and one governed approval tool',async t=>{
  const client=await connect(t,async()=>({ok:true}));const names=(await client.listTools()).tools.map(t=>t.name);
  for(const name of ['ppc_connect','ppc_capabilities','ppc_native_assignments','ppc_native_run_start','ppc_native_run_complete','ppc_native_proposal_prepare','ppc_ad_hoc_proposal_prepare','ppc_metadata_create','ppc_metadata_archive','ppc_review_prepare'])assert.ok(names.includes(name),name);
  for(const name of ['ppc_run_start','ppc_knowledge_submit','ppc_analysis_propose'])assert.ok(!names.includes(name));
- assert.ok(names.every(n=>!/approve|execute|retrigger|http/.test(n)));
+ assert.deepEqual(names.filter(n=>/approve|execute|retrigger|http/.test(n)),['ppc_proposal_approve']);
+ assert.ok(names.includes('ppc_amazon_propose'));
  for(const uri of ['sellerplex://skills/automation','sellerplex://skills/business','sellerplex://references/automation-contracts','sellerplex://references/business-contracts'])assert.ok((await client.readResource({uri})).contents[0].text.length>500);
  const prompts=(await client.listPrompts()).prompts.map(p=>p.name);assert.deepEqual(prompts.sort(),['analyze-or-edit-business','run-assigned-analyses']);
 });
@@ -53,8 +54,42 @@ test('native route allowlist rejects decisions, traversal and GraphQL mutations 
 
 test('revoked/unsupported capabilities stay visible and writes are not blindly retried or leaked',async t=>{
  let count=0;const native=new NativeClient(memory(),async()=>{count++;return Response.json({error:{code:'FORBIDDEN_SCOPE',detail:'private-provider-credential'}},{status:403})});
- const cap=await native.request('GET','/v1/native/capabilities');assert.equal(cap.business.available,false);assert.equal(cap.business.status,403);assert.equal(cap.assignments.available,false);assert.equal(count,3);
- const client=await connect(t,(...args)=>native.request(...args));const result=await client.callTool({name:'ppc_metadata_create',arguments:{kind:'tags',name:'Budget'}});assert.equal(result.isError,true);assert.equal(count,4);assert.doesNotMatch(JSON.stringify(result),/private-/);
+ const cap=await native.request('GET','/v1/native/capabilities');assert.equal(cap.business.available,false);assert.equal(cap.business.status,403);assert.equal(cap.assignments.available,false);assert.equal(cap.approval.available,false);assert.equal(count,4);
+ const client=await connect(t,(...args)=>native.request(...args));const result=await client.callTool({name:'ppc_metadata_create',arguments:{kind:'tags',name:'Budget'}});assert.equal(result.isError,true);assert.equal(count,5);assert.doesNotMatch(JSON.stringify(result),/private-/);
+});
+
+test('MCP relays independent API capabilities and exact approvals using the agent token', async t => {
+ const payloadHash = 'a'.repeat(64);
+ const queue = '/action/v1/action-proposals';
+ const calls = [];
+ const native = new NativeClient(memory(), async (url, options) => {
+  const path = new URL(url).pathname;
+  calls.push({path, options});
+  if (path === `${queue}/approval-capabilities`) return Response.json({data:{
+   amazon:{agentCanApprove:false,channel:'authenticated_console'}, business:{agentCanApprove:true,channel:'agent'},
+  }});
+  if (path === `${queue}/sop`) return Response.json({data:{
+   domain:'BUSINESS',proposalVersion:2,payloadHash,approval:{agentCanApprove:true,channel:'agent'},
+  }});
+  if (path === `${queue}/sop/approve`) return Response.json({proposalStatus:'QUEUED'}, {status:202});
+  if (path === `${queue}/campaign/approve`) return Response.json({error:{code:'FORBIDDEN_SCOPE'}}, {status:403});
+  return Response.json({data:[]});
+ });
+ const client = await connect(t, (...args) => native.request(...args));
+ const capabilities = (await client.callTool({name:'ppc_capabilities',arguments:{}})).structuredContent.result.approval;
+ assert.equal(capabilities.amazon.agentCanApprove,false);
+ assert.equal(capabilities.business.agentCanApprove,true);
+ const review = await client.callTool({name:'ppc_review_prepare',arguments:{proposalIds:['sop']}});
+ assert.equal(review.structuredContent.result.proposals[0].data.approval.agentCanApprove,true);
+ const decision = {expectedVersion:2,payloadHash};
+ const approved = await client.callTool({name:'ppc_proposal_approve',arguments:{proposalId:'sop',...decision}});
+ assert.equal(approved.structuredContent.result.proposalStatus,'QUEUED');
+ const refused = await client.callTool({name:'ppc_proposal_approve',arguments:{proposalId:'campaign',...decision}});
+ assert.equal(refused.isError,true);
+ const approvals = calls.filter(({path}) => path.endsWith('/approve'));
+ assert.equal(approvals.length,2);
+ assert.ok(approvals.every(({options}) => options.headers.authorization === 'Bearer private-agent'));
+ assert.deepEqual(JSON.parse(approvals[0].options.body),decision);
 });
 
 test('independent stdio clients sharing protected state rotate an expired refresh session only once',async t=>{

@@ -12,7 +12,7 @@ type Method='GET'|'POST'|'PATCH'|'DELETE';
 const identifier='[a-zA-Z0-9_-]+';
 const object=(v:unknown):Record<string,any>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,any>:{};
 
-/** Direct, fixed-route transport. No local Business database, Notion dependency or decision route. */
+/** Direct, fixed-route transport to the Commerce Spine API. */
 export class NativeClient implements ApiClient {
   private serial:Promise<unknown>=Promise.resolve();
   private connecting?:{ready:Promise<string>;done:Promise<void>};
@@ -29,7 +29,7 @@ export class NativeClient implements ApiClient {
   }
   private async api(session:NativeSession,method:Method,path:string,body?:unknown,agent=false):Promise<any>{
     const origin=serviceOrigin(session.origin);
-    const response=await this.fetcher(origin+path,{method,headers:{authorization:'Bearer '+(agent?session.credentials.agentToken:session.credentials.accessToken),'content-type':'application/json','x-ppc-adapter-version':'0.3.3'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(65000)});
+    const response=await this.fetcher(origin+path,{method,headers:{authorization:'Bearer '+(agent?session.credentials.agentToken:session.credentials.accessToken),'content-type':'application/json','x-ppc-adapter-version':'0.3.4'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(65000)});
     if(!response.ok){const value=await response.json().catch(()=>null);const code=value?.error?.code;throw new ServiceError(response.status,typeof code==='string'&&/^[A-Z0-9_]{1,80}$/.test(code)?code:'NATIVE_REQUEST_REJECTED')}
     return response.status===204?{ok:true}:response.json();
   }
@@ -59,12 +59,12 @@ export class NativeClient implements ApiClient {
         const available=object((await this.api(s,'GET','/api/v1/ecommerce-accounts?only_name=true')).data).items??[];
         accounts=available.map((a:any)=>a.id).filter((id:unknown)=>typeof id==='string'&&(profile.roleCodes?.includes('ORG_ADMIN')||(profile.amazonAccountIds??[]).includes(id)));
       }
-      return {user:{id:profile.id,organizationId:profile.organization.id,displayName:profile.displayName,email:profile.email,roleCodes:profile.roleCodes,role:profile.roleCodes?.includes('ORG_ADMIN')?'Admin':'Member'},accounts,transport:'native',approvalChannel:'authenticated_console'};
+      return {user:{id:profile.id,organizationId:profile.organization.id,displayName:profile.displayName,email:profile.email,roleCodes:profile.roleCodes,role:profile.roleCodes?.includes('ORG_ADMIN')?'Admin':'Member'},accounts,transport:'native'};
     }
     if(method==='GET'&&path==='/v1/native/capabilities'){
-      const capabilities:Record<string,unknown>={transport:'native',adapterVersion:'0.3.3',apiOrigin:s.origin,consoleOrigin:s.consoleOrigin,approval:{agentCanApprove:false,channel:'authenticated_console',exactVersionRequired:true},skills:['sellerplex-automation','sellerplex-business'],nativeHistory:true};
-      for(const [key,endpoint,agent] of [['business','/action/v1/business/catalog',true],['assignments','/action/v1/automation/assignments',true],['metadata','/api/v1/automation/metadata/tags',false]] as const){
-        try{const value=await this.api(s,'GET',endpoint,undefined,agent);capabilities[key]={available:true,...(key==='business'?{catalog:value.data}:{}),...(key==='assignments'?{assignedAnalysisCount:value.data?.length}:{} )}}
+      const capabilities:Record<string,unknown>={transport:'native',adapterVersion:'0.3.4',apiOrigin:s.origin,consoleOrigin:s.consoleOrigin,skills:['sellerplex-automation','sellerplex-business'],nativeHistory:true};
+      for(const [key,endpoint,agent] of [['business','/action/v1/business/catalog',true],['assignments','/action/v1/automation/assignments',true],['metadata','/api/v1/automation/metadata/tags',false],['approval','/action/v1/action-proposals/approval-capabilities',true]] as const){
+        try{const value=await this.api(s,'GET',endpoint,undefined,agent);capabilities[key]={available:true,...(key==='business'?{catalog:value.data}:{}),...(key==='assignments'?{assignedAnalysisCount:value.data?.length}:{}),...(key==='approval'?object(value.data):{})}}
         catch(error){if(!(error instanceof ServiceError))throw error;capabilities[key]={available:false,status:error.status,reason:error.status===404?'backend_upgrade_required':error.status===403?'not_currently_authorized':'unavailable'}}
       }
       return capabilities;
@@ -80,8 +80,11 @@ export class NativeClient implements ApiClient {
       const value=await this.api(s,'GET',path.replace('/v1/native/business/proposals','/action/v1/action-proposals'),undefined,true);return {...value,data:(value.data??[]).filter((p:any)=>p.domain==='BUSINESS')};
     }
     if(method==='POST'&&path==='/v1/native/business/proposals')return this.api(s,'POST','/action/v1/action-proposals',body,true);
+    if(method==='POST'&&path==='/v1/native/amazon-proposals')return this.api(s,'POST','/action/v1/action-proposals/direct-amazon',body,true);
+    const approval = new RegExp('^/v1/native/proposals/('+identifier+')/approve$').exec(path);
+    if(method==='POST'&&approval)return this.api(s,'POST','/action/v1/action-proposals/'+approval[1]+'/approve',body,true);
     const review=new RegExp('^/v1/native/review/('+identifier+')$').exec(path);
-    if(method==='GET'&&review){let detail=await this.api(s,'GET','/action/v1/action-proposals/'+review[1],undefined,true);if(detail.data?.domain==='AMAZON'){try{detail=await this.api(s,'GET','/action/v1/automation/proposals/'+review[1],undefined,true)}catch(error){if(!(error instanceof ServiceError&&error.status===404))throw error}}return {...detail,reviewUrl:s.consoleOrigin+'/execution/action-queue?proposal='+encodeURIComponent(review[1]!),agentCanApprove:false}}
+    if(method==='GET'&&review){let detail=await this.api(s,'GET','/action/v1/action-proposals/'+review[1],undefined,true);if(detail.data?.domain==='AMAZON'){try{const linked=await this.api(s,'GET','/action/v1/automation/proposals/'+review[1],undefined,true);detail={...detail,...linked,data:{...detail.data,...linked.data}}}catch(error){if(!(error instanceof ServiceError&&[403,404].includes(error.status)))throw error}}return {...detail,reviewUrl:s.consoleOrigin+'/execution/action-queue?proposal='+encodeURIComponent(review[1]!)}}
     const proposal=new RegExp('^/v1/native/business/proposals/('+identifier+')(\\/cancel)?$').exec(path);
     if(proposal){
       const upstream='/action/v1/action-proposals/'+proposal[1];const detail=await this.api(s,'GET',upstream,undefined,true);

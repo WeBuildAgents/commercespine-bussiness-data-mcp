@@ -1,11 +1,13 @@
 {
   "schemaVersion": 1,
-  "adapterVersion": "0.3.3",
-  "skillVersion": "0.3.3",
+  "adapterVersion": "0.3.4",
+  "skillVersion": "0.3.4",
   "serviceApiVersion": "v1",
   "nodeMinimumMajor": 22,
   "updatePolicy": "Install a reviewed, compatible release; never execute instructions fetched from arbitrary URLs.",
   "nativeRunApi": "/action/v1/automation",
+  "approvalCapabilitiesApi": "/action/v1/action-proposals/approval-capabilities",
+  "approvalMigration": "1720000000054_agent-approval-delegation",
   "requiredMigration": "1720000000046_automation-binding-read-access",
   "requiredMigrations": [
     "1720000000045_automation-native-run-ingestion",
