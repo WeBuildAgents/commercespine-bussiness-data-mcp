@@ -1,6 +1,10 @@
-# Commerce Spine MCP 0.3.4 preview
+# Commerce Spine MCP 0.3.5 preview
 
-This release reads approval capabilities from the Commerce Spine API independently for Amazon Ads and Business Data. It adds a direct Amazon Ads proposal tool and an exact-version approval tool. Role permissions, token delegation and account access govern the decision on the server.
+Ordinary run reads now return the outcome, report and proposal links without repeating large documents. Use `includeContext: true` to inspect the original snapshot. A completed analysis with zero proposals is a successful `no_action` outcome on the updated API.
+
+Run and evidence history no longer send document approval filters. Validation failures now identify supported fields and suggest a correction when possible. Share the request ID for support. Do not share raw credentials or client content.
+
+Deploy the companion Automation API changes before distributing this build. The MCP can read older servers, but the previous API still requires explicit `no_action` when no proposals exist.
 
 - Codex and Claude Code: extract the ZIP and run `node install.mjs codex` or `node install.mjs claude-code`.
 - Claude Desktop: open the MCPB bundle and review the installation prompt.

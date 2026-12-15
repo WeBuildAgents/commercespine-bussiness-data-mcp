@@ -1,6 +1,7 @@
 export class ServiceError extends Error {
-  constructor(public readonly status: number, public readonly code: string) {
-    super(status === 401 ? "Session expired or revoked. Run sellerplex-ppc login again." : `Service request failed (${status}, ${code}).`);
+  constructor(public readonly status: number, public readonly code: string, guidance?: string) {
+    super(status === 401 ? "Session expired or revoked. Run sellerplex-ppc login again." :
+      [`Service request failed (${status}, ${code}).`, guidance].filter(Boolean).join(" "));
     this.name = "ServiceError";
   }
 }

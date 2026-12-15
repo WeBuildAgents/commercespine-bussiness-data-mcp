@@ -1,6 +1,7 @@
 import {type ApiClient, ServiceError, serviceOrigin} from './client.js';
 import {type Session, SessionStore} from './store.js';
 import {assertReadOnlyGraphql} from './server.js';
+import {nativeError} from './native-errors.js';
 
 export interface NativeCredentials {
   accessToken:string; refreshToken:string; expiresAt:number;
@@ -29,8 +30,8 @@ export class NativeClient implements ApiClient {
   }
   private async api(session:NativeSession,method:Method,path:string,body?:unknown,agent=false):Promise<any>{
     const origin=serviceOrigin(session.origin);
-    const response=await this.fetcher(origin+path,{method,headers:{authorization:'Bearer '+(agent?session.credentials.agentToken:session.credentials.accessToken),'content-type':'application/json','x-ppc-adapter-version':'0.3.4'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(65000)});
-    if(!response.ok){const value=await response.json().catch(()=>null);const code=value?.error?.code;throw new ServiceError(response.status,typeof code==='string'&&/^[A-Z0-9_]{1,80}$/.test(code)?code:'NATIVE_REQUEST_REJECTED')}
+    const response=await this.fetcher(origin+path,{method,headers:{authorization:'Bearer '+(agent?session.credentials.agentToken:session.credentials.accessToken),'content-type':'application/json','x-ppc-adapter-version':'0.3.5'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(65000)});
+    if(!response.ok)throw nativeError(response.status,await response.json().catch(()=>null));
     return response.status===204?{ok:true}:response.json();
   }
   private async session():Promise<NativeSession>{
@@ -62,7 +63,7 @@ export class NativeClient implements ApiClient {
       return {user:{id:profile.id,organizationId:profile.organization.id,displayName:profile.displayName,email:profile.email,roleCodes:profile.roleCodes,role:profile.roleCodes?.includes('ORG_ADMIN')?'Admin':'Member'},accounts,transport:'native'};
     }
     if(method==='GET'&&path==='/v1/native/capabilities'){
-      const capabilities:Record<string,unknown>={transport:'native',adapterVersion:'0.3.4',apiOrigin:s.origin,consoleOrigin:s.consoleOrigin,skills:['sellerplex-automation','sellerplex-business'],nativeHistory:true};
+      const capabilities:Record<string,unknown>={transport:'native',adapterVersion:'0.3.5',apiOrigin:s.origin,consoleOrigin:s.consoleOrigin,skills:['sellerplex-automation','sellerplex-business'],nativeHistory:true};
       for(const [key,endpoint,agent] of [['business','/action/v1/business/catalog',true],['assignments','/action/v1/automation/assignments',true],['metadata','/api/v1/automation/metadata/tags',false],['approval','/action/v1/action-proposals/approval-capabilities',true]] as const){
         try{const value=await this.api(s,'GET',endpoint,undefined,agent);capabilities[key]={available:true,...(key==='business'?{catalog:value.data}:{}),...(key==='assignments'?{assignedAnalysisCount:value.data?.length}:{}),...(key==='approval'?object(value.data):{})}}
         catch(error){if(!(error instanceof ServiceError))throw error;capabilities[key]={available:false,status:error.status,reason:error.status===404?'backend_upgrade_required':error.status===403?'not_currently_authorized':'unavailable'}}
@@ -95,12 +96,24 @@ export class NativeClient implements ApiClient {
     }
     const parsed=new URL(path,'https://local.invalid');
     const readOnly=new Set(['/v1/native/scopes','/v1/native/overview','/v1/native/kpi-catalog','/v1/native/kpi-results']);
-    if(method==='GET'&&(readOnly.has(parsed.pathname)||/^\/v1\/native\/library\/(information|methods|kpi-targets|analyses|runs|evidence|evidence-checks)$/.test(parsed.pathname))){
+    if(method==='GET'&&(readOnly.has(parsed.pathname)||/^\/v1\/native\/library\/(information|methods|methods-for-review|kpi-targets|analyses|runs|evidence|evidence-checks)$/.test(parsed.pathname))){
       // Information is scope-specific; callers use the explicit scope route below.
       return this.api(s,'GET',path.replace('/v1/native','/api/v1/automation'));
     }
     if(method==='GET'&&/^\/v1\/native\/scopes\/[\w-]+\/(information|kpi-targets|analyses)$/.test(parsed.pathname))return this.api(s,'GET',path.replace('/v1/native','/api/v1/automation'));
     if(/^\/v1\/native\/metadata\/(tags|properties)(\/[\w-]+)?$/.test(parsed.pathname)&&['GET','POST','PATCH','DELETE'].includes(method))return this.api(s,method,path.replace('/v1/native','/api/v1/automation'),body);
+    const compact = (method==='GET'&&new RegExp('^/v1/native/automation/runs/'+identifier+'[?]view=compact$').test(path))
+      || (method==='POST'&&new RegExp('^/v1/native/automation/runs/'+identifier+'/complete[?]view=compact$').test(path));
+    if(compact){
+      const value=await this.api(s,method,path.replace('/v1/native/automation','/action/v1/automation'),body,true);
+      // Older servers ignore the projection. Keep those readbacks small too.
+      if(value?.data?.inputSnapshot?.linkedContext){
+        const {requestId,timezone,contextHash,kpiTargets}=value.data.inputSnapshot;
+        value.data.inputSnapshot={requestId,timezone,contextHash,kpiTargets,analysisTitle:value.data.inputSnapshot.analysis?.title};
+        value.data.proposals=value.data.proposals?.map(({key,proposalId,attemptNumber,status}:Record<string,unknown>)=>({key,proposalId,attemptNumber,status}));
+      }
+      return value;
+    }
     if((method==='GET'&&/^\/v1\/native\/automation\/assignments$/.test(parsed.pathname))||(method==='POST'&&path==='/v1/native/automation/runs')||(method==='GET'&&new RegExp('^/v1/native/automation/runs/'+identifier+'$').test(path))||(method==='POST'&&new RegExp('^/v1/native/automation/runs/'+identifier+'/(heartbeat|complete|proposals)$').test(path))||(method==='POST'&&path==='/v1/native/automation/proposals')||(method==='GET'&&new RegExp('^/v1/native/automation/proposals/'+identifier+'$').test(path)))return this.api(s,method,path.replace('/v1/native/automation','/action/v1/automation'),body,true);
     if(path==='/v1/settings'&&method==='GET')return {timezone:s.preferences?.timezone,accountIds:s.preferences?.accountIds??[],schedule:s.preferences?.schedule,installedScheduler:false};
     if(path==='/v1/settings'&&method==='PATCH'){s.preferences=object(body);await this.store.save(s);return {saved:true,installedScheduler:false}}

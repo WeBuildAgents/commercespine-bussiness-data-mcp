@@ -26,6 +26,86 @@ test('scoped information uses the production cursor-only contract and rejects un
  assert.equal(calls.length,1);
 });
 
+test('library separates review filters from history without broadening unauthorized reads',async t=>{
+ const paths=[];
+ const native=new NativeClient(memory(),async(url,options)=>{
+   assert.equal(options.headers.authorization,'Bearer private-jwt');
+   paths.push(url.replace('https://api.example/api/v1/automation/library/',''));
+   return Response.json({data:[]});
+ });
+ const client=await connect(t,native.request.bind(native));
+ const library=args=>client.callTool({name:'ppc_business_library',arguments:args});
+ for(const args of [{section:'runs'},{section:'evidence'},{section:'runs',scopeId:'abc',q:'test',after:'next',status:'no_action'},
+   {section:'methods'},{section:'methods',status:'latest'},{section:'analyses',status:'latest'},
+   {section:'evidence-checks'},{section:'kpi-targets'}])assert.ok(!(await library(args)).isError);
+ assert.deepEqual(paths,['runs','evidence','runs?scopeId=abc&q=test&after=next&status=no_action',
+  'methods?status=approved','methods-for-review','analyses','evidence-checks?status=approved','kpi-targets?status=approved']);
+ for(const args of [{section:'runs',status:'approved'},{section:'runs',status:'latest'},{section:'runs',tag:'tag'},
+   {section:'evidence',status:'completed'},{section:'methods',status:'partial'},{section:'kpi-targets',status:'latest'}]){
+   assert.ok((await library(args)).isError);
+ }
+ assert.equal(paths.length,8);
+});
+
+test('run history and closure are compact, while start and explicit read retain pinned context',async t=>{
+ const calls=[];
+ const native=new NativeClient(memory(),async(url,options)=>{
+   assert.equal(options.headers.authorization,'Bearer private-agent');
+   calls.push([url.replace('https://api.example/action/v1/automation/',''),options.method]);
+   // Legacy server returns large pinned documents even when asked for a compact response.
+   const body='x'.repeat(180000);
+   return Response.json({data:{runId:uuids.run,report:{summary:'Result'},inputSnapshot:{
+     linkedContext:{sops:[{body}]},requestId:uuids.claim,kpiTargets:[],analysis:{title:'Analysis',body}},
+     proposals:[{proposalId:'prop_1',key:'first',status:'PENDING_APPROVAL',decisionContext:{body}}]}});
+ });
+ const client=await connect(t,native.request.bind(native));
+ const invoke=async(name,args)=>{
+   const result=await client.callTool({name,arguments:args});assert.ok(!result.isError,result.content[0].text.slice(0,120));
+   return result.structuredContent.result.data;
+ };
+ const runId=uuids.run,requestId=uuids.claim;
+ const start=await invoke('ppc_native_run_start',{analysisId:uuids.analysis,requestId,scheduledAt:'2026-12-15T12:00:00Z',
+   periodStart:'2026-12-01T00:00:00Z',periodEnd:'2026-12-08T00:00:00Z',timezone:'UTC'});
+ assert.equal(start.inputSnapshot.linkedContext.sops[0].body.length,180000);
+ const small=await invoke('ppc_native_run',{runId});
+ assert.equal(small.report.summary,'Result');assert.equal(small.inputSnapshot.requestId,requestId);
+ assert.equal(small.proposals[0].proposalId,'prop_1');assert.ok(JSON.stringify(small).length<1000);
+ const full=await invoke('ppc_native_run',{runId,includeContext:true});
+ assert.equal(full.proposals[0].decisionContext.body.length,180000);
+ const closed=await invoke('ppc_native_run_complete',{runId,requestId,status:'completed',summary:'Done',checks:[{}],sources:[{}]});
+ assert.deepEqual(closed,small);
+ assert.deepEqual(calls,[['runs','POST'],['runs/'+runId+'?view=compact','GET'],['runs/'+runId,'GET'],['runs/'+runId+'/complete?view=compact','POST']]);
+ await assert.rejects(native.request('GET','/v1/native/automation/runs/'+runId+'?view=compact&extra=1'));
+ assert.equal(calls.length,4);
+});
+
+test('flat, nested and GraphQL failures expose actionable safe hints and request IDs only',async t=>{
+ const failures=[
+   [400,{code:'VALIDATION_ERROR',details:{reason:'positive_money_and_current_amount_required',rule:'budget_increase',currentAmount:'private-current'}},/parameters.dailyBudget.*preconditions.expected.dailyBudget/],
+   [400,{error:{code:'VALIDATION_ERROR',details:{reason:'keyword.update_bid for SPONSORED_BRANDS requires campaignId and adGroupId'}}},/Sponsored Brands.*campaignId and adGroupId/],
+   [400,{code:'VALIDATION_ERROR',details:{reason:'negative_expression_required',field:'items.1.parameters.expression'}},/type and value.*items.1.parameters.expression/],
+   [400,{code:'VALIDATION_ERROR',details:{reason:'invalid_automation_run_input',fields:[{path:'proposal.items.1.target.campaignId',message:'private-validation'},{path:'password'}]}},/proposal.items.1.target.campaignId/],
+   [400,{errors:[{extensions:{code:'VALIDATION_ERROR'},message:'private-query',locations:[{line:7,column:14}]}]},/ppc_catalog.*line 7, column 14/],
+   [400,{error:{code:'INVALID_FILTER',details:{field:'status'}}},/INVALID_FILTER.*execution statuses.*status/],
+   [409,{code:'CONFLICT',details:{reason:'completion_payload_changed'}},/CONFLICT.*already has a final report/],
+   [409,{code:'CONFLICT',details:{reason:'use_no_action_when_no_proposals'}},/no_action/],
+   [409,{code:'CONFLICT',details:{reason:'private-data',field:'password'}},/Read the current state/],
+ ];
+ let calls=0;
+ const native=new NativeClient(memory(),async()=>{
+   const [status,body]=failures[calls++];
+   return Response.json({...body,requestId:'req_abc123',message:'private-token',authorization:'private-credential'},{status});
+ });
+ const client=await connect(t,native.request.bind(native));
+ for(const [,,expected] of failures){
+   const result=await client.callTool({name:'ppc_native_run',arguments:{runId:uuids.run}});
+   assert.equal(result.isError,true);assert.match(result.content[0].text,expected);
+   assert.match(result.content[0].text,/req_abc123/);
+   assert.doesNotMatch(JSON.stringify(result),/private-|password/);
+ }
+ assert.equal(calls,failures.length);
+});
+
 test('native MCP negotiation exposes both workflows and one governed approval tool',async t=>{
  const client=await connect(t,async()=>({ok:true}));const names=(await client.listTools()).tools.map(t=>t.name);
  for(const name of ['ppc_connect','ppc_capabilities','ppc_native_assignments','ppc_native_run_start','ppc_native_run_complete','ppc_native_proposal_prepare','ppc_ad_hoc_proposal_prepare','ppc_metadata_create','ppc_metadata_archive','ppc_review_prepare'])assert.ok(names.includes(name),name);
