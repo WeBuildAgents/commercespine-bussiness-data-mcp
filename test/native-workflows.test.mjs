@@ -180,6 +180,19 @@ test('independent stdio clients sharing protected state rotate an expired refres
  assert.equal(rotations,1);assert.equal((await second.load()).credentials.refreshToken,'rotated-private-refresh');
 });
 
+test('report-only claim and completion distinguish zero from missing',async t=>{
+ const calls=[];const client=await connect(t,async(method,path,body)=>{calls.push(body);return {data:{executionMode:'report_only'}}});
+ const requestId=uuids.claim;
+ const start={analysisId:uuids.analysis,requestId,scheduledAt:'2026-12-15T12:00:00Z',periodStart:'2026-12-01T00:00:00Z',periodEnd:'2026-12-08T00:00:00Z',timezone:'UTC',executionMode:'report_only'};
+ assert.ok(!(await client.callTool({name:'ppc_native_run_start',arguments:start})).isError);
+ assert.equal(calls[0].executionMode,'report_only');
+ for(const count of [0,12,-1,2.5]){
+   const result=await client.callTool({name:'ppc_native_run_complete',arguments:{requestId,runId:uuids.run,status:'completed',summary:'Results',checks:[{}],sources:[{}],recommendationCount:count}});
+   assert.equal(!!result.isError,count<0||!Number.isInteger(count));
+ }
+ assert.deepEqual(calls.slice(1).map(body=>body.recommendationCount),[0,12]);
+});
+
 test('MCP claim, heartbeat, proposal and closure preserve exact native claim identity',async t=>{
  const calls=[];const client=await connect(t,async(...args)=>{calls.push(args);return {data:{runId:uuids.run,status:'running'}}});
  const start={analysisId:uuids.analysis,requestId:uuids.claim,scheduledAt:'2026-11-19T12:00:00Z',periodStart:'2026-11-12T00:00:00Z',periodEnd:'2026-11-19T00:00:00Z',timezone:'America/Sao_Paulo'};

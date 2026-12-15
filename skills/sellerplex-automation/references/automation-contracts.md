@@ -26,11 +26,15 @@ Completion is immutable: identical payload replays succeed; a changed report req
 
 ## Reading and closing runs
 
+Choose the mode on `ppc_native_run_start`. The field `executionMode` belongs to the run, separately from an individual proposal's batch settings. Use `report_only` for a simulation. Verify the API echoes that mode before proceeding. Never prepare or approve proposals in a simulation. Record proposed changes and evidence in the report. On success send `status: "completed"` and an explicit integer `recommendationCount` (zero is valid). If unfinished, include the gap and use the appropriate incomplete status. The server counts proposals from actual links for this attempt. Do not send a proposal count. Run modes cannot change across claims or retries.
+
 Call `ppc_business_library` with `{"section":"runs"}` for all visible runs. Optional execution filters are `running`, `completed`, `no_action`, `failed`, `partial` and `interrupted`. Evidence history accepts neither status nor tag. Routine reads and completion preserve the factual report and proposal links. Use `ppc_native_run` with `includeContext: true` for the original snapshot. Start always returns the full input.
 
-If all checks finished and no change is justified, record success as `no_action`. The updated API also accepts `completed` and stores it as `no_action` when no proposals exist. Never downgrade a successful check to partial just because it produced no proposal. If the protocol requires seven days, verify seven actual report dates. A download date is insufficient.
+In `prepare_proposals` mode, if all checks finished and no change is justified, record success as `no_action`. The updated API also accepts `completed` and stores it as `no_action` when no proposals exist in this mode. Never downgrade a successful check to partial just because it produced no proposal. If the protocol requires seven days, verify seven actual report dates. A download date is insufficient.
 
 ## Preparing items safely
+
+Copy IDs as strings. The keyword performance field `adgroupId` maps to the Action Layer field `adGroupId`. Preserve both parent IDs and the keyword ID in Sponsored Brands requests.
 
 Check the action's `inputRequirements` where available. Use `target` for the entity ID and put the proposed and current amounts under each item. Budget changes, including cuts, require positive `parameters.dailyBudget` and `preconditions.expected.dailyBudget`. For keyword bids use `target.keywordId`, `parameters.bid` and `preconditions.expected.bid`. Sponsored Brands also needs `campaignId` and `adGroupId`.
 
