@@ -1,4 +1,6 @@
-# Commerce Spine MCP 0.3.5 preview
+# Commerce Spine MCP 0.3.6 preview
+
+Start a simulation with `executionMode: "report_only"`. The API blocks proposal creation for that run and records the recommendation count separately from the number of proposals. Existing runs keep their recorded history. A successful report-only run must include `recommendationCount`, even when zero.
 
 Ordinary run reads now return the outcome, report and proposal links without repeating large documents. Use `includeContext: true` to inspect the original snapshot. A completed analysis with zero proposals is a successful `no_action` outcome on the updated API.
 

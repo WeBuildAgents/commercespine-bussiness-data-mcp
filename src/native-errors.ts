@@ -3,6 +3,9 @@ import {ServiceError} from './client.js';
 // Only return locally authored messages. Upstream messages, validation text and
 // arbitrary detail values can contain credentials, submitted inputs or provider data.
 const reasonHints = new Map<string, string>([
+  ['report_only_run', 'Report Only blocks proposal creation. Include the recommendation in the report and do not submit it elsewhere.'],
+  ['occurrence_execution_mode_changed', 'Recover the original run with its original executionMode. A retry cannot change modes.'],
+  ['report_only_count_required', 'Provide recommendationCount as a whole number, including zero when no changes were identified.'],
   ['use_no_action_when_no_proposals', 'This server expects no_action for a successful analysis with no proposals. Keep the same claim and report.'],
   ['no_action_run_has_proposals', 'This occurrence has proposals. Read the run and use completed if all checks finished.'],
   ['completion_payload_changed', 'This run already has a final report. Read it with ppc_native_run. A different report cannot overwrite it.'],
@@ -33,7 +36,7 @@ const reasonHints = new Map<string, string>([
 const fields = new Set(('proposal target items action actions entity adProduct executionMode actionSchemaVersion parameters ' +
   'scope amazonAccountId advertisingProfileId marketplaceId campaignId adGroupId keywordId targetId negativeKeywordId negativeTargetId ' +
   'keywordText matchType expression type value dailyBudget bid defaultBid preconditions expected amount currency ' +
-  'analysisId requestId runId scheduledAt periodStart periodEnd timezone retry rerunNumber key status summary checks sources ' +
+  'executionMode recommendationCount analysisId requestId runId scheduledAt periodStart periodEnd timezone retry rerunNumber key status summary checks sources ' +
   'errors report evidenceIds evidence rationale expectedEffect revisionId kpiTargets scopeId after from to tag q checkKey sourceKey').split(' '));
 const record = (v: unknown): Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
@@ -51,6 +54,9 @@ export function nativeError(status: number, body: unknown): ServiceError {
   const paths = [details.field, ...(Array.isArray(details.fields) ? details.fields.map(issue => record(issue).path) : [])];
   const affected = [...new Set(paths.filter(safePath))].slice(0, 5);
   let hint = reasonHints.get(reason);
+  if (reason === 'invalid_automation_run_input' && affected.some(path => path.startsWith('proposal.'))) {
+    hint = 'Check the proposal against ppc_amazon_catalog. Use string IDs and the Action field adGroupId, even if the data query calls it adgroupId.';
+  }
   if (reason === 'positive_money_and_current_amount_required') {
     const field = details.rule === 'budget_increase' ? 'dailyBudget' : details.rule === 'default_bid_increase' ? 'defaultBid' : 'bid';
     hint = `Supply positive amounts in parameters.${field} (proposed) and preconditions.expected.${field} (current), including for reductions.`;
