@@ -23,3 +23,17 @@ Get the provider entity/action/parameters from the live catalog. The run endpoin
 Use `partial` instead when missing evidence prevents completion of the prescribed analysis, with a nonempty `errors` entry. `evidenceIds` refers only to existing same-account evidence matching the represented window; direct Data Layer calculations go in checks/sources/report, not fabricated evidence IDs. Read back the report and linked proposal IDs using `ppc_native_run`.
 
 Completion is immutable: identical payload replays succeed; a changed report requires a new explicit attempt/occurrence, not an overwrite. There is no automatic stale lease takeover. Scheduled work may not proceed against an updated context without a new reviewed decision. No run ingestion operation approves business or Amazon changes.
+
+## Reading and closing runs
+
+Call `ppc_business_library` with `{"section":"runs"}` for all visible runs. Optional execution filters are `running`, `completed`, `no_action`, `failed`, `partial` and `interrupted`. Evidence history accepts neither status nor tag. Routine reads and completion preserve the factual report and proposal links. Use `ppc_native_run` with `includeContext: true` for the original snapshot. Start always returns the full input.
+
+If all checks finished and no change is justified, record success as `no_action`. The updated API also accepts `completed` and stores it as `no_action` when no proposals exist. Never downgrade a successful check to partial just because it produced no proposal. If the protocol requires seven days, verify seven actual report dates. A download date is insufficient.
+
+## Preparing items safely
+
+Check the action's `inputRequirements` where available. Use `target` for the entity ID and put the proposed and current amounts under each item. Budget changes, including cuts, require positive `parameters.dailyBudget` and `preconditions.expected.dailyBudget`. For keyword bids use `target.keywordId`, `parameters.bid` and `preconditions.expected.bid`. Sponsored Brands also needs `campaignId` and `adGroupId`.
+
+For Sponsored Products exclusions supply the campaign ID and the ad group ID when applicable. A keyword needs `parameters.keywordText` and `parameters.matchType`. For an ASIN, use a nonempty `parameters.expression` array such as `[{"type":"ASIN_SAME_AS","value":"B000000001"}]`. Never guess a missing parent, identifier, amount or expression. Record the safe validation hint and request ID for unresolved failures.
+
+For inventory, check the live catalog. The inventory snapshot input accepts `accountIds`, `where`, `orderBy` and `pagination`. Do not send the campaign `dateRange` argument. Read `fbaInventory.fulfillableQuantity`, `fbaDateControls.reportDate`, `merchantFulfilledInventory.listingExists`, `merchantFulfilledInventory.fulfillableQuantity` and the inventory report date as applicable. A null listing quantity does not establish zero stock. When the approved protocol does not define which fulfillment channel or freshness to use, report the uncertainty before recommending an increase.
