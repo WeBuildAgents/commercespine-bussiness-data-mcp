@@ -1,12 +1,10 @@
-# Commerce Spine MCP 0.3.6 preview
+# Commerce Spine MCP 0.3.7 preview
 
-Start a simulation with `executionMode: "report_only"`. The API blocks proposal creation for that run and records the recommendation count separately from the number of proposals. Existing runs keep their recorded history. A successful report-only run must include `recommendationCount`, even when zero.
+This release checks Amazon Ads proposals against the current Action catalog before sending them. Use dailyBudget for both the proposed amount and its current value. Give each supported batch one action and distinct targets. Include the campaign and ad group IDs for Sponsored Brands keyword status changes.
 
-Ordinary run reads now return the outcome, report and proposal links without repeating large documents. Use `includeContext: true` to inspect the original snapshot. A completed analysis with zero proposals is a successful `no_action` outcome on the updated API.
+When the client blocks a request, correct the field it identifies and retry. Refresh the catalog with ppc_amazon_catalog when the contract is unavailable or stale. Approval, permissions and execution still belong to the service. Report-only runs still cannot create proposals.
 
-Run and evidence history no longer send document approval filters. Validation failures now identify supported fields and suggest a correction when possible. Share the request ID for support. Do not share raw credentials or client content.
-
-Deploy the companion Automation API changes before distributing this build. The MCP can read older servers, but the previous API still requires explicit `no_action` when no proposals exist.
+Install this preview after the companion API update in WeBuildAgents/ecombrain-data-layer-AOS- PR #198. Keep the previous bundle available for rollback. No account credentials are bundled.
 
 - Codex and Claude Code: extract the ZIP and run `node install.mjs codex` or `node install.mjs claude-code`.
 - Claude Desktop: open the MCPB bundle and review the installation prompt.
