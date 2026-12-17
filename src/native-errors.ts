@@ -26,6 +26,19 @@ const reasonHints = new Map<string, string>([
   ['conflicting_target_parent', 'The parent IDs in target and parameters disagree. Verify the intended scope.'],
   ['negative_keyword_text_required', 'Supply the text of the keyword to exclude in parameters.keywordText.'],
   ['negative_match_type_required', 'Supply a supported negative keyword match type in parameters.matchType.'],
+  ['unknown_budget_field', 'Unknown field budget. Use dailyBudget for the proposed and current amounts.'],
+  ['batch_unsupported', 'This operation cannot use provider_batch. Submit one proposal per change.'],
+  ['batch_shared_target', 'Omit the shared target and specify a distinct target for each batch item.'],
+  ['batch_action_count', 'List one action once in actions and repeat it on each item.'],
+  ['batch_size', 'Supply between 1 and 1000 items in a supported batch.'],
+  ['batch_action_mismatch', 'Use the same action for every item. Separate different actions.'],
+  ['batch_target_required', 'Supply each item target ID.'],
+  ['batch_duplicate_target', 'Each item in a batch must have a different target.'],
+  ['batch_negative_scope', 'Keep all negative removals at the same supported scope.'],
+  ['item_action_count', 'Match actions to items one for one. Submit separate proposals for separate creations.'],
+  ['item_action_mismatch', 'List actions in the same order as the items.'],
+  ['rename_single_item', 'Use one item per rename.'],
+  ['shared_target_mismatch', 'Use the same target for all items or a supported provider_batch.'],
   ['negative_expression_required', 'Use a nonempty parameters.expression array with a type and value per clause. An asin field alone is insufficient.'],
   ['budget_increase_exceeds_50_percent', 'The requested budget increase exceeds the permitted limit. Review the policy before proceeding.'],
   ['bid_increase_exceeds_100_percent', 'The requested bid increase exceeds the permitted limit. Review the policy before proceeding.'],
@@ -35,7 +48,7 @@ const reasonHints = new Map<string, string>([
 
 const fields = new Set(('proposal target items action actions entity adProduct executionMode actionSchemaVersion parameters ' +
   'scope amazonAccountId advertisingProfileId marketplaceId campaignId adGroupId keywordId targetId negativeKeywordId negativeTargetId ' +
-  'keywordText matchType expression type value dailyBudget bid defaultBid preconditions expected amount currency ' +
+  'productAdId keywordText matchType expression type value budget dailyBudget bid defaultBid preconditions expected amount currency ' +
   'executionMode recommendationCount analysisId requestId runId scheduledAt periodStart periodEnd timezone retry rerunNumber key status summary checks sources ' +
   'errors report evidenceIds evidence rationale expectedEffect revisionId kpiTargets scopeId after from to tag q checkKey sourceKey').split(' '));
 const record = (v: unknown): Record<string, unknown> =>
@@ -51,7 +64,7 @@ export function nativeError(status: number, body: unknown): ServiceError {
   const details = record(error.details);
   const code = typeof error.code === 'string' && /^[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : 'NATIVE_REQUEST_REJECTED';
   const reason = typeof details.reason === 'string' ? details.reason : '';
-  const paths = [details.field, ...(Array.isArray(details.fields) ? details.fields.map(issue => record(issue).path) : [])];
+  const paths = [details.field, details.expectedField, ...(Array.isArray(details.fields) ? details.fields.map(issue => record(issue).path) : [])];
   const affected = [...new Set(paths.filter(safePath))].slice(0, 5);
   let hint = reasonHints.get(reason);
   if (reason === 'invalid_automation_run_input' && affected.some(path => path.startsWith('proposal.'))) {

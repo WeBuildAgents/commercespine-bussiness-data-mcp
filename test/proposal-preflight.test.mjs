@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Client} from '@modelcontextprotocol/sdk/client/index.js';
+import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
+import {createServer} from '../dist/server.js';
+import {NativeClient} from '../dist/native-client.js';
+import {nativeError} from '../dist/native-errors.js';
+
+const requestId='11111111-1111-4111-8111-111111111111';
+const runId='22222222-2222-4222-8222-222222222222';
+const base={scope:{amazonAccountId:'test-account'},adProduct:'SPONSORED_PRODUCTS'};
+const decision={requestId,evidence:[{source:'fixture'}],rationale:'Test',expectedEffect:'Test'};
+const budgetItem={action:'update_budget',actionSchemaVersion:'1.0',parameters:{dailyBudget:{amount:6}},
+  preconditions:{expected:{dailyBudget:{amount:12}}}};
+const budget={...base,entity:'campaign',actions:['update_budget'],target:{campaignId:'11'},items:[budgetItem]};
+const grouping=(targetField,max=1000)=>({targetField,providerBatchMax:max,perItemMax:1000});
+const rules=[
+  {entity:'campaign',action:'update_budget',adProduct:base.adProduct,inputRequirements:{
+    targetIds:['campaignId'],positiveAmounts:['parameters.dailyBudget','preconditions.expected.dailyBudget'],
+    invalidAliases:{'parameters.budget':'parameters.dailyBudget','preconditions.expected.budget':'preconditions.expected.dailyBudget'},
+    grouping:grouping('campaignId')}},
+  {entity:'negative_keyword',action:'create',adProduct:base.adProduct,inputRequirements:{
+    parentIds:['campaignId'],parameters:['keywordText','matchType'],grouping:grouping('negativeKeywordId',0)}},
+  {entity:'keyword',action:'update_status',adProduct:'SPONSORED_BRANDS',inputRequirements:{
+    targetIds:['keywordId'],parentIds:['campaignId','adGroupId'],parameters:['state'],grouping:grouping('keywordId')}},
+];
+
+async function fixture(t){
+  const state={catalog:structuredClone(rules), reads:0, writes:[]};
+  const session={mode:'native',origin:'https://api.example',consoleOrigin:'https://console.example',
+    token:'local',savedAt:new Date().toISOString(),credentials:{accessToken:'fake',refreshToken:'fake',expiresAt:Date.now()+360000,
+      userId:'user',organizationId:'org',agentTokenId:'test',agentToken:'private-agent'}};
+  const native=new NativeClient({load:async()=>session},async(url,options)=>{
+    if(options.method==='GET'){
+      assert.equal(new URL(url).pathname,'/action/v1/catalog');
+      state.reads++;
+      return Response.json({data:state.catalog});
+    }
+    assert.equal(options.method,'POST');
+    state.writes.push({url,body:JSON.parse(options.body)});
+    return Response.json({data:{proposalId:'prop_test',proposalStatus:'PENDING_APPROVAL'}});
+  });
+  const server=createServer(native,{legacy:false});
+  const client=new Client({name:'validation-test',version:'1'});
+  const [a,b]=InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  await client.connect(b);
+  t.after(async()=>{await client.close();await server.close()});
+  state.call=(name,args)=>client.callTool({name,arguments:args});
+  return state;
+}
+async function blocked(f,name,args,pattern){
+  const n=f.writes.length, result=await f.call(name,args);
+  assert.equal(result.isError,true);
+  assert.match(result.content[0].text,pattern);
+  assert.doesNotMatch(result.content[0].text,/private-agent|sensitive-input/);
+  assert.equal(f.writes.length,n);
+}
+async function accepted(f,name,args,endpoint){
+  const n=f.writes.length, result=await f.call(name,args);
+  assert.ok(!result.isError,result.content[0].text);
+  assert.equal(f.writes.length,n+1);
+  const post=f.writes.at(-1);
+  assert.equal(new URL(post.url).pathname,endpoint);
+  assert.deepEqual(post.body.proposal,args.proposal);
+  assert.equal(post.body.requestId,args.requestId);
+}
+
+test('run budget errors identify the path before POST, then preserve the valid claim and key',async t=>{
+  const f=await fixture(t), name='ppc_native_proposal_prepare';
+  const args={...decision,runId,key:'same-key',proposal:budget};
+  for(const [change,error] of [
+    [{parameters:{budget:'sensitive-input'}},/items\.0\.parameters\.budget.*parameters\.dailyBudget/],
+    [{preconditions:{expected:{budget:12}}},/preconditions\.expected\.budget.*preconditions\.expected\.dailyBudget/],
+    [{preconditions:{}},/items\.0\.preconditions\.expected\.dailyBudget/],
+    [{parameters:{dailyBudget:{amount:0}}},/positive proposed/],
+  ])await blocked(f,name,{...args,proposal:{...budget,items:[{...budgetItem,...change}]}},error);
+  await accepted(f,name,args,'/action/v1/automation/runs/'+runId+'/proposals');
+  assert.equal(f.writes[0].body.key,args.key);
+  assert.equal(f.reads,1);
+});
+
+test('two negative creations require separate proposals, while a three-target budget batch is allowed',async t=>{
+  const f=await fixture(t), name='ppc_amazon_propose';
+  const negatives={...base,entity:'negative_keyword',actions:['create'],executionMode:'provider_batch',
+    items:['first','second'].map(keywordText=>({action:'create',actionSchemaVersion:'1.0',parameters:{campaignId:'101',keywordText,matchType:'EXACT'}}))};
+  await blocked(f,name,{requestId,proposal:negatives},/provider_batch.*one per change/);
+  await blocked(f,name,{requestId,proposal:{...negatives,executionMode:'per_item'}},/one for one/);
+  for(const [index,item] of negatives.items.entries()) {
+    const args={requestId:index?runId:requestId,proposal:{...negatives,items:[item],executionMode:'per_item'}};
+    await accepted(f,name,args,'/action/v1/action-proposals/direct-amazon');
+  }
+  const batch={...base,entity:'campaign',actions:['update_budget'],executionMode:'provider_batch',
+    items:['11','12','13'].map(campaignId=>({...budgetItem,target:{campaignId}}))};
+  await blocked(f,name,{requestId,proposal:{...batch,items:[batch.items[0],batch.items[0]]}},/items\.1\.target\.campaignId.*distinct/);
+  await blocked(f,name,{requestId,proposal:{...batch,actions:['update_budget','update_budget']}},/single action/);
+  await accepted(f,name,{requestId:'33333333-3333-4333-8333-333333333333',proposal:batch},'/action/v1/action-proposals/direct-amazon');
+});
+
+test('SB pause requires both parents, refuses conflicting IDs and preserves the state precondition',async t=>{
+  const f=await fixture(t), name='ppc_ad_hoc_proposal_prepare';
+  const args={...decision,periodStart:'2026-11-01T00:00:00Z',periodEnd:'2026-12-01T00:00:00Z',timezone:'UTC'};
+  const pause={...base,entity:'keyword',adProduct:'SPONSORED_BRANDS',actions:['update_status'],
+    target:{keywordId:'123'},items:[{action:'update_status',actionSchemaVersion:'1.0',parameters:{state:'PAUSED'},preconditions:{expected:{state:'ENABLED'}}}]};
+  await blocked(f,name,{...args,proposal:pause},/campaignId and adGroupId/);
+  pause.target.campaignId='100';
+  await blocked(f,name,{...args,proposal:pause},/items\.0\.parameters\.adGroupId/);
+  pause.target.adGroupId='200';
+  const conflict=structuredClone(pause);
+  conflict.items[0].parameters.adGroupId='300';
+  await blocked(f,name,{...args,proposal:conflict},/same parent/);
+  await accepted(f,name,{...args,proposal:pause},'/action/v1/automation/proposals');
+});
+
+test('catalog refresh changes validation without a release and invalid responses never trigger a write',async t=>{
+  const f=await fixture(t);
+  await f.call('ppc_amazon_catalog',{});
+  f.catalog[0].inputRequirements.parameters=['testField'];
+  await f.call('ppc_amazon_catalog',{});
+  await blocked(f,'ppc_amazon_propose',{requestId,proposal:budget},/parameters.testField/);
+  f.catalog=null;
+  await f.call('ppc_amazon_catalog',{});
+  await blocked(f,'ppc_amazon_propose',{requestId,proposal:budget},/INVALID_ACTION_CATALOG/);
+});
+
+test('the catalog action limit applies to run envelopes separately from provider batch size',async t=>{
+  const f=await fixture(t);
+  f.catalog[0].inputRequirements.grouping.automationActionMax=1;
+  const proposal={...budget,actions:['update_budget','update_budget'],items:[budgetItem,budgetItem]};
+  await blocked(f,'ppc_native_proposal_prepare',{...decision,runId,key:'budget',proposal},/at most 1 action/);
+  await accepted(f,'ppc_amazon_propose',{requestId,proposal},'/action/v1/action-proposals/direct-amazon');
+});
+
+test('server validation hints preserve safe fields without echoing arbitrary server details',()=>{
+  const error=nativeError(400,{code:'VALIDATION_ERROR',requestId:'req_test',details:{reason:'unknown_budget_field',
+    field:'items.2.parameters.budget',expectedField:'items.2.parameters.dailyBudget',correction:'sensitive-input'}});
+  assert.match(error.message,/items.2.parameters.budget.*items.2.parameters.dailyBudget.*req_test/);
+  assert.doesNotMatch(error.message,/sensitive-input/);
+  assert.match(nativeError(400,{error:{code:'VALIDATION_ERROR',details:{reason:'batch_unsupported'}}}).message,/one proposal per change/);
+});
