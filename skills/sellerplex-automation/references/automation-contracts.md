@@ -1,4 +1,4 @@
-# Native operational contracts · 0.3.0
+# Native operational contracts
 
 These tools require the companion Automation run API and migration43. `ppc_capabilities` distinguishes an unavailable API from a legitimately empty assignment list. UUIDs below are placeholders; use returned IDs and fresh persisted request UUIDs.
 
@@ -36,8 +36,50 @@ In `prepare_proposals` mode, if all checks finished and no change is justified, 
 
 Copy IDs as strings. The keyword performance field `adgroupId` maps to the Action Layer field `adGroupId`. Preserve both parent IDs and the keyword ID in Sponsored Brands requests.
 
-Check the action's `inputRequirements` where available. Use `target` for the entity ID and put the proposed and current amounts under each item. Budget changes, including cuts, require positive `parameters.dailyBudget` and `preconditions.expected.dailyBudget`. For keyword bids use `target.keywordId`, `parameters.bid` and `preconditions.expected.bid`. Sponsored Brands also needs `campaignId` and `adGroupId`.
+Check the action's `inputRequirements` where available. See [Amazon proposal checks](#amazon-proposal-checks). Use `target` for the entity ID and put the proposed and current amounts under each item. Budget changes, including cuts, require positive `parameters.dailyBudget` and `preconditions.expected.dailyBudget`. For keyword bids use `target.keywordId`, `parameters.bid` and `preconditions.expected.bid`. Sponsored Brands also needs `campaignId` and `adGroupId`.
 
 For Sponsored Products exclusions supply the campaign ID and the ad group ID when applicable. A keyword needs `parameters.keywordText` and `parameters.matchType`. For an ASIN, use a nonempty `parameters.expression` array such as `[{"type":"ASIN_SAME_AS","value":"B000000001"}]`. Never guess a missing parent, identifier, amount or expression. Record the safe validation hint and request ID for unresolved failures.
 
 For inventory, check the live catalog. The inventory snapshot input accepts `accountIds`, `where`, `orderBy` and `pagination`. Do not send the campaign `dateRange` argument. Read `fbaInventory.fulfillableQuantity`, `fbaDateControls.reportDate`, `merchantFulfilledInventory.listingExists`, `merchantFulfilledInventory.fulfillableQuantity` and the inventory report date as applicable. A null listing quantity does not establish zero stock. When the approved protocol does not define which fulfillment channel or freshness to use, report the uncertainty before recommending an increase.
+
+## Amazon proposal checks
+
+`ppc_native_proposal_prepare`, `ppc_ad_hoc_proposal_prepare` and
+`ppc_amazon_propose` check the Action catalog before a proposal POST. The
+native client caches a catalog read for up to 60 seconds per API origin,
+organization, user and token ID. Call `ppc_amazon_catalog` to refresh it.
+The catalog requires Action read access. Preparation still requires proposal
+access. These checks do not change approval permissions or report-only rules.
+
+- Match the exact entity, action and ad product. Apply the published
+  `inputRequirements`, including positive amounts, parent IDs and grouping.
+  Older servers may omit some requirements. The Action API always has the
+  final decision.
+- A local `PROPOSAL_PREFLIGHT_FAILED` means no proposal was sent. Correct
+  only the indicated input using verified data. Keep the run claim and the
+  key for the same intended change. Never invent a current amount or parent
+  ID, drop a precondition or resubmit an ambiguous write as a new proposal.
+- When several negative creations are justified, submit one per term or
+  expression, with separate stable outcome keys. When grouping supported
+  updates, use one action name, no proposal-level target, and a distinct
+  target on each item. Keep the same account and ad product. Do not mix a
+  pause and a budget change in a provider batch.
+- A catalog read failure or an invalid catalog response stops submission.
+  A server rejection can supply a safe field path and request ID. Record
+  those in the run report without including tokens or full request bodies.
+
+Example item for a daily budget reduction from USD 12 to USD 6:
+
+```json
+{"action":"update_budget","actionSchemaVersion":"1.0","parameters":{"dailyBudget":{"amount":6,"currency":"USD"}},"preconditions":{"expected":{"dailyBudget":{"amount":12,"currency":"USD"}}}}
+```
+
+For a Sponsored Brands keyword pause, preserve the verified current state and
+the full target. Example proposal fragment with synthetic IDs:
+
+```json
+{"entity":"keyword","adProduct":"SPONSORED_BRANDS","actions":["update_status"],"target":{"campaignId":"101","adGroupId":"202","keywordId":"303"},"items":[{"action":"update_status","actionSchemaVersion":"1.0","parameters":{"state":"PAUSED"},"preconditions":{"expected":{"state":"ENABLED"}}}]}
+```
+
+Use the live schema version, authorized account, applicable KPI links and the
+required decision fields from the original tool contract.
