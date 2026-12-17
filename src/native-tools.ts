@@ -55,6 +55,37 @@ export function registerNativeTools(tool:Register,client:ApiClient){
   tool('ppc_native_proposal_prepare','Never use for report_only runs. Create or recover a pending Amazon proposal for an active native run. Supply applicable pinned kpiTargets and the exact account in the provider envelope, plus evidence/rationale/expectedEffect. Reuse the same key for one logical action across retries. Follows the run protocol and never approves or executes.',{runId:uuid,requestId:uuid,key:z.string().min(1).max(150),...decision},false,({runId,...args})=>client.request('POST',`/v1/native/automation/runs/${runId}/proposals`,args));
   tool('ppc_ad_hoc_proposal_prepare','Create or recover a pending Amazon proposal from an explicitly requested ad hoc analysis. Requires the represented period/timezone, nonempty approved applicable kpiTargets, exact account, evidence, rationale, expected effect and stable requestId. No recurring assignment or run is fabricated.',{requestId:uuid,periodStart:instant,periodEnd:instant,timezone:z.string().min(1).max(100),...decision},false,args=>client.request('POST','/v1/native/automation/proposals',args));
   tool('ppc_native_amazon_proposal','Read a proposal created by the native automation/ad hoc workflow, including its durable decision context and current human-review link.',{proposalId:id},true,args=>client.request('GET','/v1/native/automation/proposals/'+args.proposalId));
+  const adEntity = z.enum(['campaign','ad_group','keyword','product_target','product_ad','negative_keyword','negative_product_target']);
+  const proposalStatus = z.enum(['PENDING_APPROVAL','QUEUED','RUNNING','REJECTED','CANCELLED','EXPIRED','SUCCEEDED','FAILED','UNKNOWN']);
+  tool('list_amazon_proposals',
+    'Read Amazon Ads proposals from all authors on one authorized account. Defaults to PENDING_APPROVAL. Pass pageInfo.next as after until null. Item filters match the same batch item. For duplicate checks use check_proposal_conflicts instead.',
+    {accountId:id, status:proposalStatus.optional(), entity:adEntity.optional(),
+      action:z.string().regex(/^[a-z][a-z0-9_]{0,79}$/).optional(), targetId:id.optional(),
+      limit:z.number().int().min(1).max(50).optional(), after:id.optional()},
+    true, async args => {
+      const response = await client.request('GET', query('/v1/native/amazon-proposals/list', args));
+      const page = z.object({data:z.array(z.object({proposalId:id, proposalVersion:z.number().int().positive(),
+        entity:adEntity, status:proposalStatus, createdAt:instant, executionMode:z.string(), itemCount:z.number().int().positive(),
+        items:z.array(z.object({index:z.number().int(), action:z.string(), targetId:id.nullable(), adProduct:z.string()})).min(1)
+      })), pageInfo:z.object({next:id.nullable()})}).safeParse(response);
+      if (!page.success) throw new ServiceError(502,'INVALID_PROPOSAL_PAGE','Cannot confirm queue contents. Do not interpret a failed lookup as an empty queue.');
+      return page.data;
+    });
+  tool('check_proposal_conflicts',
+    'Read-only check for 1–1000 existing Amazon Ads targets on one account, including batches and other authors. Pass IDs as strings. Busy includes pending, queued and running actions. A check is not a reservation. Never resubmit on an incomplete check.',
+    {accountId:id, targets:z.array(z.object({entity:adEntity,targetId:id}).strict()).min(1).max(1000)},
+    true, async args => {
+      const response = await client.request('POST','/v1/native/amazon-proposals/check-conflicts',args);
+      const result = z.object({data:z.array(z.object({index:z.number().int(),entity:adEntity,targetId:id,busy:z.boolean(),
+        conflicts:z.array(z.object({proposalId:id,status:z.enum(['PENDING_APPROVAL','QUEUED','RUNNING']),action:z.string()}))
+      }))}).safeParse(response);
+      if (!result.success || result.data.data.length!==args.targets.length ||
+          result.data.data.some((r,i)=>r.index!==i || r.entity!==args.targets[i].entity ||
+            r.targetId!==args.targets[i].targetId || (!r.busy && r.conflicts.length>0))) {
+        throw new ServiceError(502,'INCOMPLETE_TARGET_CHECK','Unable to verify every target. Stop and check the account before submitting.');
+      }
+      return result.data;
+    });
   tool('ppc_amazon_catalog','Discover the current Amazon action entities, capabilities and available inputRequirements before constructing a typed proposal. Never guess bid/budget operations.',{},true,()=>client.request('GET','/v1/native/amazon-catalog'));
   tool('ppc_amazon_propose','Prepare a pending proposal for an explicitly requested Amazon Ads change. Look up the action in the catalog and supply the exact account, target and parameters. Reuse the same requestId for a retry.',{requestId:uuid,proposal:json},false,args=>client.request('POST','/v1/native/amazon-proposals',args));
   tool('ppc_review_prepare','Read exact proposal versions, payload hashes, decision context and review links. The API reports whether this connection can approve each proposal.',{proposalIds:z.array(id).min(1).max(100)},true,async({proposalIds})=>{const proposals=[];for(const proposalId of proposalIds)proposals.push(await client.request('GET','/v1/native/review/'+proposalId));return {proposals}});
