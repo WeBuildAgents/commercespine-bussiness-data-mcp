@@ -1,10 +1,10 @@
-# Commerce Spine MCP 0.3.7 preview
+# Commerce Spine MCP 0.3.8 preview
 
-This release checks Amazon Ads proposals against the current Action catalog before sending them. Use dailyBudget for both the proposed amount and its current value. Give each supported batch one action and distinct targets. Include the campaign and ad group IDs for Sponsored Brands keyword status changes.
+Use list_amazon_proposals to page through the Amazon Ads queue for one authorized account. Pass pageInfo.next as after to continue. The default status is PENDING_APPROVAL. Refresh the list without a cursor if the previous cursor is no longer valid.
 
-When the client blocks a request, correct the field it identifies and retry. Refresh the catalog with ppc_amazon_catalog when the contract is unavailable or stale. Approval, permissions and execution still belong to the service. Report-only runs still cannot create proposals.
+Use check_proposal_conflicts to check up to 1,000 existing targets before preparing a change. A busy target can have no visible proposal details when a different account shares the advertising profile. An unavailable Ads connection leaves availability unknown. Neither method creates, approves or executes a proposal.
 
-Install this preview after the companion API update in WeBuildAgents/ecombrain-data-layer-AOS- PR #198. Keep the previous bundle available for rollback. No account credentials are bundled.
+This preview uses the companion API update in WeBuildAgents/ecombrain-data-layer-AOS- PR #202. Keep the previous 0.3.7 preview available for rollback. No account credentials are bundled.
 
 - Codex and Claude Code: extract the ZIP and run `node install.mjs codex` or `node install.mjs claude-code`.
 - Claude Desktop: open the MCPB bundle and review the installation prompt.
