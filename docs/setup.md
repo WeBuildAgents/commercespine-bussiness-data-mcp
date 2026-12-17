@@ -1,4 +1,4 @@
-# Native Commerce Spine MCP setup · 0.3.6
+# Native Commerce Spine MCP setup · 0.3.7
 
 The default runtime connects directly to Commerce Spine. It needs Node.js22+ on Codex/Claude Code; the Claude Desktop MCP bundle uses the app's Node runtime. It needs no Notion key, local service, Docker or local PostgreSQL. The historical `login --service URL` transport is compatibility-only and exposes explicitly separate legacy tools.
 
@@ -39,7 +39,7 @@ Native run API requires companion backend migration `1720000000046_automation-bi
 
 For scheduled work: discover enabled assignments owned by the current user; claim the exact occurrence; follow pinned SOP/Business/KPI protocols; calculate/reuse compatible evidence; prepare only KPI-linked pending proposals; close every run with complete/partial/no-action/failed outcomes. Read back native history before presenting the review links. `ppc_start_recurring_analysis` remains a read-only brief, not a claim.
 
-For ad hoc work, discover approved context and the live data catalog. Requested Business changes use full replacement proposals. For a direct Amazon Ads change, use `ppc_amazon_catalog` and `ppc_amazon_propose`. In the Console, the appropriate role permission and the token's Agent approvals setting enable delegation independently for Amazon Ads and Business Data. Review the proposal with `ppc_review_prepare`; if the API permits, send the exact version and hash to `ppc_proposal_approve`. Otherwise use the authenticated review link. Read back the worker outcome to confirm the change.
+For ad hoc work, discover approved context and the live data catalog. The native client checks [Amazon proposal inputs](../skills/sellerplex-automation/references/automation-contracts.md#amazon-proposal-checks) against the Action catalog before submitting. Requested Business changes use full replacement proposals. For a direct Amazon Ads change, use `ppc_amazon_catalog` and `ppc_amazon_propose`. In the Console, the appropriate role permission and the token's Agent approvals setting enable delegation independently for Amazon Ads and Business Data. Review the proposal with `ppc_review_prepare`; if the API permits, send the exact version and hash to `ppc_proposal_approve`. Otherwise use the authenticated review link. Read back the worker outcome to confirm the change.
 
 ## Scheduling and updates
 

@@ -1,6 +1,6 @@
 {
   "name": "@sellerplex/commercespine-business-data-mcp",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "Native Commerce Spine Business Data and Automation MCP",
   "type": "module",
   "engines": {

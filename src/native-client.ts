@@ -1,6 +1,7 @@
 import {type ApiClient, ServiceError, serviceOrigin} from './client.js';
 import {type Session, SessionStore} from './store.js';
 import {assertReadOnlyGraphql} from './server.js';
+import {checkProposal} from './proposal-preflight.js';
 import {nativeError} from './native-errors.js';
 
 export interface NativeCredentials {
@@ -15,6 +16,29 @@ const object=(v:unknown):Record<string,any>=>v&&typeof v==='object'&&!Array.isAr
 
 /** Direct, fixed-route transport to the Commerce Spine API. */
 export class NativeClient implements ApiClient {
+  private catalog?: { key: string; expires: number; pending: Promise<unknown> };
+
+  private async actionCatalog(session: NativeSession, refresh = false) {
+    const {organizationId, userId, agentTokenId} = session.credentials;
+    const key = JSON.stringify([session.origin, organizationId, userId, agentTokenId]);
+    const cached = this.catalog;
+    if (!refresh && cached?.key === key && cached.expires > Date.now()) return cached.pending;
+    const pending = this.api(session, 'GET', '/action/v1/catalog', undefined, true);
+    this.catalog = {key, expires: Date.now() + 60_000, pending};
+    try {
+      return await pending;
+    } catch (error) {
+      if (this.catalog?.pending === pending) this.catalog = undefined;
+      throw error;
+    }
+  }
+
+  private async prepareAmazon(session: NativeSession, path: string, body: unknown) {
+    const response = await this.actionCatalog(session);
+    checkProposal(object(body).proposal, object(response).data, path.startsWith('/action/v1/automation/'));
+    return this.api(session, 'POST', path, body, true);
+  }
+
   private serial:Promise<unknown>=Promise.resolve();
   private connecting?:{ready:Promise<string>;done:Promise<void>};
   constructor(private store:SessionStore,private fetcher:typeof fetch=fetch,private defaults={api:'https://eb-api.sellerplex.com',console:'https://ecombrain.sellerplex.com'}){serviceOrigin(defaults.api);serviceOrigin(defaults.console)}
@@ -30,7 +54,7 @@ export class NativeClient implements ApiClient {
   }
   private async api(session:NativeSession,method:Method,path:string,body?:unknown,agent=false):Promise<any>{
     const origin=serviceOrigin(session.origin);
-    const response=await this.fetcher(origin+path,{method,headers:{authorization:'Bearer '+(agent?session.credentials.agentToken:session.credentials.accessToken),'content-type':'application/json','x-ppc-adapter-version':'0.3.6'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(65000)});
+    const response=await this.fetcher(origin+path,{method,headers:{authorization:'Bearer '+(agent?session.credentials.agentToken:session.credentials.accessToken),'content-type':'application/json','x-ppc-adapter-version':'0.3.7'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(65000)});
     if(!response.ok)throw nativeError(response.status,await response.json().catch(()=>null));
     return response.status===204?{ok:true}:response.json();
   }
@@ -63,7 +87,7 @@ export class NativeClient implements ApiClient {
       return {user:{id:profile.id,organizationId:profile.organization.id,displayName:profile.displayName,email:profile.email,roleCodes:profile.roleCodes,role:profile.roleCodes?.includes('ORG_ADMIN')?'Admin':'Member'},accounts,transport:'native'};
     }
     if(method==='GET'&&path==='/v1/native/capabilities'){
-      const capabilities:Record<string,unknown>={transport:'native',adapterVersion:'0.3.6',apiOrigin:s.origin,consoleOrigin:s.consoleOrigin,skills:['sellerplex-automation','sellerplex-business'],nativeHistory:true};
+      const capabilities:Record<string,unknown>={transport:'native',adapterVersion:'0.3.7',apiOrigin:s.origin,consoleOrigin:s.consoleOrigin,skills:['sellerplex-automation','sellerplex-business'],nativeHistory:true};
       for(const [key,endpoint,agent] of [['business','/action/v1/business/catalog',true],['assignments','/action/v1/automation/assignments',true],['metadata','/api/v1/automation/metadata/tags',false],['approval','/action/v1/action-proposals/approval-capabilities',true]] as const){
         try{const value=await this.api(s,'GET',endpoint,undefined,agent);capabilities[key]={available:true,...(key==='business'?{catalog:value.data}:{}),...(key==='assignments'?{assignedAnalysisCount:value.data?.length}:{}),...(key==='approval'?object(value.data):{})}}
         catch(error){if(!(error instanceof ServiceError))throw error;capabilities[key]={available:false,status:error.status,reason:error.status===404?'backend_upgrade_required':error.status===403?'not_currently_authorized':'unavailable'}}
@@ -78,7 +102,7 @@ export class NativeClient implements ApiClient {
     }
     if(method==='POST' && path==='/v1/native/amazon-proposals/check-conflicts')
       return this.api(s,'POST','/action/v1/action-proposals/check-conflicts',body,true);
-    if(method==='GET'&&path==='/v1/native/amazon-catalog')return this.api(s,'GET','/action/v1/catalog',undefined,true);
+    if(method==='GET'&&path==='/v1/native/amazon-catalog')return this.actionCatalog(s, true);
     if(method==='GET'&&path==='/v1/native/business/catalog')return this.api(s,'GET','/action/v1/business/catalog',undefined,true);
     if(method==='GET'&&path==='/v1/native/business/candidates')return this.api(s,'GET','/action/v1/business/candidates',undefined,true);
     if(method==='POST'&&path==='/v1/native/business/preview')return this.api(s,'POST','/api/v1/automation/business-preview',body);
@@ -87,7 +111,7 @@ export class NativeClient implements ApiClient {
       const value=await this.api(s,'GET',path.replace('/v1/native/business/proposals','/action/v1/action-proposals'),undefined,true);return {...value,data:(value.data??[]).filter((p:any)=>p.domain==='BUSINESS')};
     }
     if(method==='POST'&&path==='/v1/native/business/proposals')return this.api(s,'POST','/action/v1/action-proposals',body,true);
-    if(method==='POST'&&path==='/v1/native/amazon-proposals')return this.api(s,'POST','/action/v1/action-proposals/direct-amazon',body,true);
+    if(method==='POST'&&path==='/v1/native/amazon-proposals')return this.prepareAmazon(s,'/action/v1/action-proposals/direct-amazon',body);
     const approval = new RegExp('^/v1/native/proposals/('+identifier+')/approve$').exec(path);
     if(method==='POST'&&approval)return this.api(s,'POST','/action/v1/action-proposals/'+approval[1]+'/approve',{...object(body),delegated:true},true);
     const review=new RegExp('^/v1/native/review/('+identifier+')$').exec(path);
@@ -108,6 +132,10 @@ export class NativeClient implements ApiClient {
     }
     if(method==='GET'&&/^\/v1\/native\/scopes\/[\w-]+\/(information|kpi-targets|analyses)$/.test(parsed.pathname))return this.api(s,'GET',path.replace('/v1/native','/api/v1/automation'));
     if(/^\/v1\/native\/metadata\/(tags|properties)(\/[\w-]+)?$/.test(parsed.pathname)&&['GET','POST','PATCH','DELETE'].includes(method))return this.api(s,method,path.replace('/v1/native','/api/v1/automation'),body);
+    if (method === 'POST' && (path === '/v1/native/automation/proposals' ||
+      new RegExp('^/v1/native/automation/runs/'+identifier+'/proposals$').test(path))) {
+      return this.prepareAmazon(s,path.replace('/v1/native/automation','/action/v1/automation'),body);
+    }
     const compact = (method==='GET'&&new RegExp('^/v1/native/automation/runs/'+identifier+'[?]view=compact$').test(path))
       || (method==='POST'&&new RegExp('^/v1/native/automation/runs/'+identifier+'/complete[?]view=compact$').test(path));
     if(compact){
@@ -120,7 +148,7 @@ export class NativeClient implements ApiClient {
       }
       return value;
     }
-    if((method==='GET'&&/^\/v1\/native\/automation\/assignments$/.test(parsed.pathname))||(method==='POST'&&path==='/v1/native/automation/runs')||(method==='GET'&&new RegExp('^/v1/native/automation/runs/'+identifier+'$').test(path))||(method==='POST'&&new RegExp('^/v1/native/automation/runs/'+identifier+'/(heartbeat|complete|proposals)$').test(path))||(method==='POST'&&path==='/v1/native/automation/proposals')||(method==='GET'&&new RegExp('^/v1/native/automation/proposals/'+identifier+'$').test(path)))return this.api(s,method,path.replace('/v1/native/automation','/action/v1/automation'),body,true);
+    if((method==='GET'&&/^\/v1\/native\/automation\/assignments$/.test(parsed.pathname))||(method==='POST'&&path==='/v1/native/automation/runs')||(method==='GET'&&new RegExp('^/v1/native/automation/runs/'+identifier+'$').test(path))||(method==='POST'&&new RegExp('^/v1/native/automation/runs/'+identifier+'/(heartbeat|complete)$').test(path))||(method==='GET'&&new RegExp('^/v1/native/automation/proposals/'+identifier+'$').test(path)))return this.api(s,method,path.replace('/v1/native/automation','/action/v1/automation'),body,true);
     if(path==='/v1/settings'&&method==='GET')return {timezone:s.preferences?.timezone,accountIds:s.preferences?.accountIds??[],schedule:s.preferences?.schedule,installedScheduler:false};
     if(path==='/v1/settings'&&method==='PATCH'){s.preferences=object(body);await this.store.save(s);return {saved:true,installedScheduler:false}}
     if(path==='/v1/logout'&&method==='POST'){await this.api(s,'POST','/api/v1/auth/logout',{refreshToken:s.credentials.refreshToken});return {ok:true,localSessionRevoked:true,agentTokenRetained:true}}
