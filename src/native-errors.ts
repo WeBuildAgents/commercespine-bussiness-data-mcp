@@ -78,7 +78,15 @@ export function nativeError(status: number, body: unknown): ServiceError {
   } else if (code === 'INVALID_FILTER') {
     hint = 'Check the filters supported by this section. Run history uses execution statuses, not document approval states.';
   } else if (code === 'TARGET_BUSY') {
-    hint = 'This target already has an active proposal. Review that proposal before submitting another.';
+    const matched = Array.isArray(details.targetIds) ? details.targetIds.filter(
+      (v:unknown) => typeof v==='string' && /^[0-9]{1,40}$/.test(v)) : [];
+    hint = 'This target already has an active proposal. Review that proposal before submitting another. ' +
+      'Refresh check_proposal_conflicts for the affected items. Do not retry blindly.' +
+      (matched.length ? ' Busy target IDs (first 10): '+matched.slice(0,10).join(', ')+'.' : '');
+  } else if (reason === 'invalid_proposal_cursor') {
+    hint = 'Start list_amazon_proposals again without after. Use the next cursor for this account and filter only.';
+  } else if (code === 'ACTION_ACCOUNT_NOT_READY') {
+    hint = 'Check the Ads connection for this account. Availability is unknown.';
   } else if (Object.keys(gql).length && status === 400) {
     const location = Array.isArray(gql.locations) ? record(gql.locations[0]) : {};
     hint = 'Check the query fields and input arguments against ppc_catalog.';
