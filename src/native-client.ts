@@ -96,6 +96,12 @@ export class NativeClient implements ApiClient {
     }
     if(method==='POST'&&path==='/v1/data/query'){assertReadOnlyGraphql(String(object(body).query??''));return this.api(s,method,'/graphql',body,true)}
     if(method==='GET'&&path==='/v1/catalog')return this.api(s,'POST','/graphql',{query:'query PPCDataCatalog { dataCatalog { id entity layer queryable description accountField dateField fields { name type filterable sortable groupable aggregatable } } }'},true);
+    if(method==='GET' && path.startsWith('/v1/native/amazon-proposals/list?')) {
+      const search = new URLSearchParams(path.slice(path.indexOf('?')+1));
+      return this.api(s,'GET','/action/v1/action-proposals/amazon?'+search,undefined,true);
+    }
+    if(method==='POST' && path==='/v1/native/amazon-proposals/check-conflicts')
+      return this.api(s,'POST','/action/v1/action-proposals/check-conflicts',body,true);
     if(method==='GET'&&path==='/v1/native/amazon-catalog')return this.actionCatalog(s, true);
     if(method==='GET'&&path==='/v1/native/business/catalog')return this.api(s,'GET','/action/v1/business/catalog',undefined,true);
     if(method==='GET'&&path==='/v1/native/business/candidates')return this.api(s,'GET','/action/v1/business/candidates',undefined,true);
