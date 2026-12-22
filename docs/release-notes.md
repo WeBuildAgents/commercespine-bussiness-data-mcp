@@ -1,10 +1,8 @@
-# Commerce Spine MCP 0.3.8 preview
+# Commerce Spine MCP 0.3.9 preview
 
-Use list_amazon_proposals to page through the Amazon Ads queue for one authorized account. Pass pageInfo.next as after to continue. The default status is PENDING_APPROVAL. Refresh the list without a cursor if the previous cursor is no longer valid.
+Campaign creation now checks the product-specific parameter schema from ppc_amazon_catalog before direct and automation submissions. An unsupported field or invalid date is reported with the item path. Use YYYY-MM-DD for optional startDate and endDate values. The end date must be on or after the start date.
 
-Use check_proposal_conflicts to check up to 1,000 existing targets before preparing a change. A busy target can have no visible proposal details when a different account shares the advertising profile. An unavailable Ads connection leaves availability unknown. Neither method creates, approves or executes a proposal.
-
-This preview uses the companion API update in WeBuildAgents/ecombrain-data-layer-AOS- PR #202. Keep the previous 0.3.7 preview available for rollback. No account credentials are bundled.
+The updated Action Layer supplies the schema and validates the proposal again. Older catalogs retain generic checks. The separate Action Worker update formats the calendar dates for Amazon Ads. Keep the 0.3.8 preview available for rollback. No account credentials are bundled.
 
 - Codex and Claude Code: extract the ZIP and run `node install.mjs codex` or `node install.mjs claude-code`.
 - Claude Desktop: open the MCPB bundle and review the installation prompt.

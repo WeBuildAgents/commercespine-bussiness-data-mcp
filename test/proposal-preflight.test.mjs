@@ -66,6 +66,42 @@ async function accepted(f,name,args,endpoint){
   assert.equal(post.body.requestId,args.requestId);
 }
 
+test('campaign schemas identify nested fields and bad dates before direct or run submission',async t=>{
+  const f=await fixture(t);
+  const day={type:'string',format:'date'};
+  const parameters={name:'Local',state:'PAUSED',targetingType:'MANUAL',dailyBudget:{amount:'10.00'}};
+  const schema={type:'object',additionalProperties:false,required:Object.keys(parameters),properties:{
+    name:{type:'string'},state:{type:'string',enum:['ENABLED','PAUSED']},targetingType:{type:'string'},
+    dailyBudget:{anyOf:[{type:'object',additionalProperties:false,properties:{amount:{type:'string'}}},{type:'number'}]},
+    startDate:day,endDate:day,
+  }};
+  f.catalog.push({entity:'campaign',action:'create',adProduct:base.adProduct,
+    inputRequirements:{parameterSchema:schema,positiveAmounts:['parameters.dailyBudget'],grouping:grouping('campaignId',0)}});
+  const proposal=change=>({...base,entity:'campaign',actions:['create'],
+    items:[{action:'create',actionSchemaVersion:'1.0',parameters:{...parameters,...change}}]});
+  const direct='ppc_amazon_propose', run='ppc_native_proposal_prepare';
+  for(const [change,expected] of [
+    [{startDtae:'sensitive-input'},/items\.0\.parameters\.startDtae/],
+    [{dailyBudget:{amount:'5',typo:true}},/dailyBudget\.typo/],
+    [{state:'INVALID'},/parameters\.state/],
+    [{startDate:'2026-02-29'},/parameters\.startDate.*YYYY-MM-DD/],
+    [{startDate:'2026-12-18',endDate:'2026-12-17'},/parameters\.endDate/],
+  ])await blocked(f,direct,{requestId,proposal:proposal(change)},expected);
+  await blocked(f,run,{...decision,runId,key:'retry',proposal:proposal({startDtae:1})},/parameters\.startDtae/);
+  await accepted(f,direct,{requestId,proposal:proposal({startDate:'2028-02-29'})},'/action/v1/action-proposals/direct-amazon');
+  await accepted(f,run,{...decision,runId,key:'retry',proposal:proposal({})},'/action/v1/automation/runs/'+runId+'/proposals');
+});
+
+test('campaign error guidance keeps only bounded paths and no provider values',async()=>{
+  const {nativeError}=await import('../dist/native-errors.js');
+  const response=field=>nativeError(400,{code:'VALIDATION_ERROR',message:'sensitive-input',
+    details:{field,reason:'unknown_campaign_parameter',correction:'sensitive-input'}}).message;
+  assert.match(response('items.0.parameters.startDtae'),/items\.0\.parameters\.startDtae/);
+  assert.doesNotMatch(response('items.0.parameters.bad\nsensitive-input'),/sensitive-input/);
+  assert.doesNotMatch(response('items.0.parameters.startDtae'),/sensitive-input/);
+  assert.doesNotMatch(response('other.secret.value'),/other.secret.value/);
+});
+
 test('run budget errors identify the path before POST, then preserve the valid claim and key',async t=>{
   const f=await fixture(t), name='ppc_native_proposal_prepare';
   const args={...decision,runId,key:'same-key',proposal:budget};

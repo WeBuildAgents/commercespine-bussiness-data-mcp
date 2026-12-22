@@ -3,6 +3,11 @@ import {ServiceError} from './client.js';
 // Only return locally authored messages. Upstream messages, validation text and
 // arbitrary detail values can contain credentials, submitted inputs or provider data.
 const reasonHints = new Map<string, string>([
+  ['unknown_campaign_parameter', 'Unsupported campaign parameter. Check the product schema in ppc_amazon_catalog.'],
+  ['invalid_campaign_parameter', 'Supply a valid value from the campaign creation schema.'],
+  ['invalid_campaign_date', 'Use a valid calendar date in YYYY-MM-DD format.'],
+  ['campaign_date_order', 'Use an end date on or after the start date.'],
+  ['campaign_parameter_conflict', 'Remove conflicting aliases and specify each campaign setting once.'],
   ['report_only_run', 'Report Only blocks proposal creation. Include the recommendation in the report and do not submit it elsewhere.'],
   ['occurrence_execution_mode_changed', 'Recover the original run with its original executionMode. A retry cannot change modes.'],
   ['report_only_count_required', 'Provide recommendationCount as a whole number, including zero when no changes were identified.'],
@@ -47,6 +52,7 @@ const reasonHints = new Map<string, string>([
 ]);
 
 const fields = new Set(('proposal target items action actions entity adProduct executionMode actionSchemaVersion parameters ' +
+  'startDate endDate name state targetingType budgetType portfolioId dynamicBidding dynamicBiddingStrategy strategy placementBidding placement percentage extras bidding tactic costType ' +
   'scope amazonAccountId advertisingProfileId marketplaceId campaignId adGroupId keywordId targetId negativeKeywordId negativeTargetId ' +
   'productAdId keywordText matchType expression type value budget dailyBudget bid defaultBid preconditions expected amount currency ' +
   'executionMode recommendationCount analysisId requestId runId scheduledAt periodStart periodEnd timezone retry rerunNumber key status summary checks sources ' +
@@ -65,7 +71,11 @@ export function nativeError(status: number, body: unknown): ServiceError {
   const code = typeof error.code === 'string' && /^[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : 'NATIVE_REQUEST_REJECTED';
   const reason = typeof details.reason === 'string' ? details.reason : '';
   const paths = [details.field, details.expectedField, ...(Array.isArray(details.fields) ? details.fields.map(issue => record(issue).path) : [])];
-  const affected = [...new Set(paths.filter(safePath))].slice(0, 5);
+  const campaignPath = (path: unknown): path is string =>
+    (reason==='unknown_campaign_parameter' || reason==='invalid_campaign_parameter' || reason==='campaign_parameter_conflict') &&
+    typeof path==='string' && path.length<=140 &&
+    /^(?:proposal\.)?items\.\d{1,4}\.parameters(?:\.(?:[a-zA-Z][a-zA-Z0-9_]{0,63}|\d{1,4})){1,7}$/.test(path);
+  const affected = [...new Set(paths.filter(p=>safePath(p) || campaignPath(p)))].slice(0, 5);
   let hint = reasonHints.get(reason);
   if (reason === 'invalid_automation_run_input' && affected.some(path => path.startsWith('proposal.'))) {
     hint = 'Check the proposal against ppc_amazon_catalog. Use string IDs and the Action field adGroupId, even if the data query calls it adgroupId.';
