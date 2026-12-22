@@ -44,6 +44,16 @@ For inventory, check the live catalog. The inventory snapshot input accepts `acc
 
 ## Amazon proposal checks
 
+For `campaign.create`, read the matching ad product's
+`inputRequirements.parameterSchema` in `ppc_amazon_catalog`. Provide
+`name`, `state`, `targetingType` and a positive `dailyBudget`. Omit unset
+dates and use `YYYY-MM-DD` for `startDate` and `endDate` across all products.
+Keep the end date on or after the start date. Check nested fields including
+`extras` against the selected schema. Both direct and automation proposals
+check for unsupported fields and invalid dates before sending. If the API
+provides an older catalog without this schema, the existing generic checks
+still apply. The API also validates conflicts and product-specific rules.
+
 `ppc_native_proposal_prepare`, `ppc_ad_hoc_proposal_prepare` and
 `ppc_amazon_propose` check the Action catalog before a proposal POST. The
 native client caches a catalog read for up to 60 seconds per API origin,

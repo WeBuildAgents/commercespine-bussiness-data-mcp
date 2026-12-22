@@ -1,3 +1,4 @@
+import {checkCampaignParameters} from './campaign-parameters.js';
 import {z} from 'zod';
 import {ServiceError} from './client.js';
 
@@ -6,6 +7,7 @@ import {ServiceError} from './client.js';
 const field = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/);
 const path = z.string().regex(/^(parameters|preconditions\.expected)\.[a-zA-Z][a-zA-Z0-9_]{0,63}$/);
 const requirements = z.object({
+  parameterSchema: z.record(z.string(), z.unknown()).optional(),
   targetIds: z.array(field).optional(),
   parentIds: z.array(field).optional(),
   parameters: z.array(field).optional(),
@@ -42,11 +44,12 @@ function validateFields(item: Data, index: number, shared: Data, rules: Rules, b
     if (valueAt(item, wrong) !== undefined)
       invalid(prefix + wrong, 'Unknown field. Use ' + prefix + right + ' instead.');
   }
+  if (rules.parameterSchema) checkCampaignParameters(params,rules.parameterSchema,prefix+'parameters');
   for (const key of rules.positiveAmounts ?? []) {
     const raw = valueAt(item, key);
     const amount = record(raw).amount ?? raw;
     if ((typeof amount !== 'string' && typeof amount !== 'number') || !Number.isFinite(Number(amount)) || Number(amount) <= 0)
-      invalid(prefix + key, 'Provide positive proposed and current amounts, including for reductions. Check ' + rules.positiveAmounts!.join(' and ') + '.');
+      invalid(prefix + key, rules.positiveAmounts!.length===1 ? 'Supply a positive amount.' : 'Provide positive proposed and current amounts, including for reductions. Check ' + rules.positiveAmounts!.join(' and ') + '.');
   }
   for (const key of rules.targetIds ?? []) {
     if (!id((batch ? target : shared)[key]))
