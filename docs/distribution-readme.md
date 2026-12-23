@@ -1,4 +1,4 @@
-# Commerce Spine MCP · 0.3.10
+# Commerce Spine MCP · 0.3.11
 
 This distribution includes a self-contained stdio MCP runtime and two operating skills:
 

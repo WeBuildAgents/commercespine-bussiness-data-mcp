@@ -4,6 +4,11 @@ import {ServiceError} from './client.js';
 // Only return locally authored messages. Upstream messages, validation text and
 // arbitrary detail values can contain credentials, submitted inputs or provider data.
 const reasonHints = new Map<string, string>([
+  ['linked_impact_access_required','A reviewer with access to all affected analyses and proposals must review this change.'],
+  ['linked_analysis_in_flight','A related change is queued or running. Wait for it to finish and run ppc_review_prepare again.'],
+  ['linked_impact_review_required','Run ppc_review_prepare. Ask the reviewer to choose whether to update the linked analyses before approving.'],
+  ['linked_impact_changed','The linked records changed. Run ppc_review_prepare again and obtain a new decision.'],
+  ['association_requires_current_approved_revision','Refresh the linked records and prepare a revised analysis for review before approving.'],
   ['unknown_campaign_parameter', 'Unsupported campaign parameter. Check the product schema in ppc_amazon_catalog.'],
   ['invalid_campaign_parameter', 'Supply a valid value from the campaign creation schema.'],
   ['invalid_campaign_date', 'Use a valid calendar date in YYYY-MM-DD format.'],
