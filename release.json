@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "adapterVersion": "0.3.9",
-  "skillVersion": "0.3.9",
+  "adapterVersion": "0.3.10",
+  "skillVersion": "0.3.10",
   "serviceApiVersion": "v1",
   "nodeMinimumMajor": 22,
   "updatePolicy": "Install a reviewed, compatible release; never execute instructions fetched from arbitrary URLs.",
