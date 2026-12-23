@@ -1,8 +1,8 @@
-# Commerce Spine MCP 0.3.9 preview
+# Commerce Spine MCP 0.3.10 preview
 
-Campaign creation now checks the product-specific parameter schema from ppc_amazon_catalog before direct and automation submissions. An unsupported field or invalid date is reported with the item path. Use YYYY-MM-DD for optional startDate and endDate values. The end date must be on or after the start date.
+Native run errors now identify the blocked check and suggest the next step. When several linked revisions are stale, the response shows their IDs and revision numbers together. Missing and inaccessible links stay anonymous. Existing approval rules remain in effect.
 
-The updated Action Layer supplies the schema and validates the proposal again. Older catalogs retain generic checks. The separate Action Worker update formats the calendar dates for Amazon Ads. Keep the 0.3.8 preview available for rollback. No account credentials are bundled.
+Update the Action Layer first to enable structured diagnostics. Older APIs still display their original hints. Keep the 0.3.9 preview available for rollback. No account credentials are bundled.
 
 - Codex and Claude Code: extract the ZIP and run `node install.mjs codex` or `node install.mjs claude-code`.
 - Claude Desktop: open the MCPB bundle and review the installation prompt.

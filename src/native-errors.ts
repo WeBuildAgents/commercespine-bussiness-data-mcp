@@ -1,3 +1,4 @@
+import {parseRunConflict} from './run-conflicts.js';
 import {ServiceError} from './client.js';
 
 // Only return locally authored messages. Upstream messages, validation text and
@@ -107,6 +108,10 @@ export function nativeError(status: number, body: unknown): ServiceError {
   const id = root.requestId ?? error.requestId;
   const correlation = typeof id === 'string' && /^(?:req_[A-Za-z0-9_-]{1,80}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(id)
     ? `Request ID ${id}.` : undefined;
+  if (status === 409 && code === 'CONFLICT') {
+    const conflict = parseRunConflict(details, correlation ? String(id) : undefined);
+    if (conflict) return conflict;
+  }
   if (!hint && status === 400) hint = 'Check the required fields and types before resubmitting. Do not guess missing values.';
   if (!hint && status === 409) hint = 'Read the current state before retrying. Do not repeat a conflicting write.';
   return new ServiceError(status, code, [

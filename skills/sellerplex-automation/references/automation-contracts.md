@@ -24,6 +24,16 @@ Use `partial` instead when missing evidence prevents completion of the prescribe
 
 Completion is immutable: identical payload replays succeed; a changed report requires a new explicit attempt/occurrence, not an overwrite. There is no automatic stale lease takeover. Scheduled work may not proceed against an updated context without a new reviewed decision. No run ingestion operation approves business or Amazon changes.
 
+## Handling run conflicts
+
+On `isError: true`, check `structuredContent.code` for `CONFLICT` and inspect every entry in `structuredContent.details.conflicts`. Use `details.analysisId`, the optional `details.runId` and the request ID for follow-up. Older services may only return a text hint. Report the blocker and stop before preparing additional proposals.
+
+- For `LINKED_REVISION_OUTDATED`, compare the pinned and current revisions for the supplied record ID. Ask for review and resubmission of the analysis. Never rebind it automatically.
+- For approval, expiration, future effective dates, archived records or incomplete KPIs, follow the supplied `suggestedAction` through the normal review process. `LINKED_RECORD_UNAVAILABLE` can mean missing or inaccessible. Do not guess identifiers.
+- For disabled, unassigned or invalid analyses, ask the owner to review the assignment and instructions. For `RUN_ALREADY_IN_PROGRESS`, read the existing run. For `ANALYSIS_CHANGED_DURING_RUN`, review the current context and report the interruption.
+
+The adapter generates guidance locally and omits titles, document bodies and provider text. A suggested action never grants permission to execute a change.
+
 ## Reading and closing runs
 
 Choose the mode on `ppc_native_run_start`. The field `executionMode` belongs to the run, separately from an individual proposal's batch settings. Use `report_only` for a simulation. Verify the API echoes that mode before proceeding. Never prepare or approve proposals in a simulation. Record proposed changes and evidence in the report. On success send `status: "completed"` and an explicit integer `recommendationCount` (zero is valid). If unfinished, include the gap and use the appropriate incomplete status. The server counts proposals from actual links for this attempt. Do not send a proposal count. Run modes cannot change across claims or retries.
