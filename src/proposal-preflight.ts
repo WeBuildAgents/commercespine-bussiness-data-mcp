@@ -37,14 +37,14 @@ function invalid(field: string, hint: string): never {
   throw new ServiceError(400, 'PROPOSAL_PREFLIGHT_FAILED', field + ': ' + hint + ' No proposal was sent.');
 }
 
-function validateFields(item: Data, index: number, shared: Data, rules: Rules, batch: boolean) {
+function validateFields(item: Data, index: number, shared: Data, rules: Rules, batch: boolean, campaignCreate: boolean) {
   const prefix = 'items.' + index + '.';
   const params = record(item.parameters), target = record(item.target);
   for (const [wrong, right] of Object.entries(rules.invalidAliases ?? {})) {
     if (valueAt(item, wrong) !== undefined)
       invalid(prefix + wrong, 'Unknown field. Use ' + prefix + right + ' instead.');
   }
-  if (rules.parameterSchema) checkCampaignParameters(params,rules.parameterSchema,prefix+'parameters');
+  if (campaignCreate && rules.parameterSchema) checkCampaignParameters(params,rules.parameterSchema,prefix+'parameters');
   for (const key of rules.positiveAmounts ?? []) {
     const raw = valueAt(item, key);
     const amount = record(raw).amount ?? raw;
@@ -126,6 +126,6 @@ export function checkProposal(input: unknown, entries: unknown, automation: bool
       invalid('items', 'This change allows at most ' + grouping.perItemMax + ' item(s) per proposal.');
     if (!batch && field && ids[i] != null && shared[field] != null && ids[i] !== shared[field])
       invalid(prefix + 'target.' + field, 'Use one shared target or a supported provider_batch.');
-    validateFields(item, i, shared, rules[i]!, batch);
+    validateFields(item, i, shared, rules[i]!, batch, proposal.entity === 'campaign' && item.action === 'create');
   });
 }

@@ -1,8 +1,8 @@
-# Commerce Spine MCP 0.3.10 preview
+# Commerce Spine MCP 0.3.12 preview
 
-Native run errors now identify the blocked check and suggest the next step. When several linked revisions are stale, the response shows their IDs and revision numbers together. Missing and inaccessible links stay anonymous. Existing approval rules remain in effect.
+Use `ppc_amazon_catalog` with `entity`, `action` and `adProduct` to retrieve a proposal example, parameter schema and correction for one Ads action. For example, use `{"entity":"keyword","action":"update_status","adProduct":"SPONSORED_BRANDS"}`. Verify the parent IDs and replace every sample value before proposing. Calling the tool without arguments still refreshes the compact index. Proposal approval rules are unchanged.
 
-Update the Action Layer first to enable structured diagnostics. Older APIs still display their original hints. Keep the 0.3.9 preview available for rollback. No account credentials are bundled.
+Update the Action Layer first to enable detailed guides. Older APIs still return their original input hints. Keep the 0.3.10 preview available for rollback. No account credentials are bundled.
 
 - Codex and Claude Code: extract the ZIP and run `node install.mjs codex` or `node install.mjs claude-code`.
 - Claude Desktop: open the MCPB bundle and review the installation prompt.

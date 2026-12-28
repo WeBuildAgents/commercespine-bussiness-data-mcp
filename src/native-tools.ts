@@ -86,7 +86,20 @@ export function registerNativeTools(tool:Register,client:ApiClient){
       }
       return result.data;
     });
-  tool('ppc_amazon_catalog','Discover the current Amazon action entities, capabilities and inputRequirements including per-item and batch rules. Refresh the cached contract before constructing a typed proposal. Never guess bid/budget operations.',{},true,()=>client.request('GET','/v1/native/amazon-catalog'));
+  tool('ppc_amazon_catalog',
+    'Use no arguments to refresh the action index and batch rules. Specify entity, action and adProduct to read the parameterSchema, proposalExample and correction for one Ads operation. Replace sample IDs and current amounts before proposing.',
+    {entity:z.enum(['campaign','ad_group','keyword','product_target','product_ad','negative_keyword','negative_product_target','portfolio']).optional(),
+      action:z.string().regex(/^[a-z_]+$/).optional(),
+      adProduct:z.enum(['SPONSORED_PRODUCTS','SPONSORED_BRANDS','SPONSORED_DISPLAY']).optional()},
+    true,async ({entity,action,adProduct})=>{
+      const path='/v1/native/amazon-catalog';
+      if (!entity && !action && !adProduct) return client.request('GET',path);
+      if (!entity) throw new ServiceError(400,'CATALOG_ENTITY_REQUIRED','Supply entity to look up an Ads proposal schema.');
+      const response=await client.request('GET',path+'/'+entity) as {data?:unknown};
+      if (!Array.isArray(response?.data)) throw new ServiceError(502,'INVALID_ACTION_CATALOG');
+      return {...response,data:response.data.filter(row=>row?.entity===entity &&
+        (!action || row.action===action) && (!adProduct || row.adProduct===adProduct))};
+    });
   tool('ppc_amazon_propose','Prepare a pending proposal for an explicitly requested Amazon Ads change. Look up the action in the catalog and supply the exact account, target and parameters. Reuse the same requestId for a retry.',{requestId:uuid,proposal:json},false,args=>client.request('POST','/v1/native/amazon-proposals',args));
   tool('ppc_review_prepare','Read exact proposal versions, payload hashes, decision context and review links. The API reports whether this connection can approve each proposal.',{proposalIds:z.array(id).min(1).max(100)},true,async({proposalIds})=>{const proposals=[];for(const proposalId of proposalIds)proposals.push(await client.request('GET','/v1/native/review/'+proposalId));return {proposals}});
   tool('ppc_proposal_approve','Request approval of one exact Amazon Ads or Business Data proposal for an explicitly requested change. Use the version and payload hash from ppc_review_prepare. Commerce Spine authorizes the connection and queues the change. Read back its status to verify completion.',{proposalId:id,expectedVersion:z.number().int().positive(),payloadHash:z.string().regex(/^[a-f0-9]{64}$/),reason:z.string().max(2000).optional()},false,({proposalId,...decision})=>client.request('POST','/v1/native/proposals/'+proposalId+'/approve',decision));

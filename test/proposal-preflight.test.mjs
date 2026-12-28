@@ -32,6 +32,9 @@ async function fixture(t){
       userId:'user',organizationId:'org',agentTokenId:'test',agentToken:'private-agent'}};
   const native=new NativeClient({load:async()=>session},async(url,options)=>{
     if(options.method==='GET'){
+      if (new URL(url).pathname === '/action/v1/catalog/keyword') {
+        return Response.json({data:state.catalog.filter(row=>row.entity==='keyword')});
+      }
       assert.equal(new URL(url).pathname,'/action/v1/catalog');
       state.reads++;
       return Response.json({data:state.catalog});
@@ -49,6 +52,30 @@ async function fixture(t){
   state.call=(name,args)=>client.callTool({name,arguments:args});
   return state;
 }
+test('catalog detail selects the requested proposal guide without replacing the preflight index', async t=>{
+  const f=await fixture(t);
+  const guide={proposalExample:{entity:'keyword'},parameterSchema:{type:'object'},correction:'Supply both IDs.'};
+  Object.assign(f.catalog[2].inputRequirements,guide);
+  f.catalog.push({...f.catalog[2],action:'update_bid'}, {...f.catalog[2],adProduct:base.adProduct});
+  const result=await f.call('ppc_amazon_catalog',{entity:'keyword',action:'update_status',adProduct:'SPONSORED_BRANDS'});
+  assert.deepEqual(result.structuredContent.result.data,[f.catalog[2]]);
+  assert.equal(f.reads,0);
+  const all=await f.call('ppc_amazon_catalog',{});
+  assert.equal(all.structuredContent.result.data.length,f.catalog.length);
+  assert.equal(f.reads,1);
+  assert.equal((await f.call('ppc_amazon_catalog',{entity:'../content'})).isError,true);
+  assert.equal(f.writes.length,0);
+});
+
+test('an expanded budget schema does not trigger the campaign creation validator',async t=>{
+  const f=await fixture(t);
+  f.catalog[0].inputRequirements.parameterSchema={type:'object',properties:{dailyBudget:{anyOf:[{type:'object'}]}}};
+  const response=await f.call('ppc_amazon_propose',{requestId,proposal:budget});
+  assert.ok(!response.isError,response.content[0].text);
+  assert.equal(f.writes.length,1);
+  await blocked(f,'ppc_amazon_propose',{requestId,proposal:{...budget,items:[{...budgetItem,parameters:{budget:6}}]}},/dailyBudget/);
+});
+
 async function blocked(f,name,args,pattern){
   const n=f.writes.length, result=await f.call(name,args);
   assert.equal(result.isError,true);
