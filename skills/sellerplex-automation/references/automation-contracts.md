@@ -63,6 +63,14 @@ For inventory, check the live catalog. The inventory snapshot input accepts `acc
 
 ## Amazon proposal checks
 
+Use `ppc_amazon_catalog` without arguments to refresh the index. For a specific
+Ads proposal pass, for example, `{"entity":"keyword","action":"update_status","adProduct":"SPONSORED_BRANDS"}`.
+Match the exact product and action. Read `inputRequirements.parameterSchema`
+for canonical parameters after parent IDs are resolved, `proposalExample` for
+the proposal inside the tool request, and `correction` for common mistakes.
+Replace every sample ID and amount with verified values. Never send the
+example unchanged. If details are missing, verify required fields before proposing.
+
 For `campaign.create`, read the matching ad product's
 `inputRequirements.parameterSchema` in `ppc_amazon_catalog`. Provide
 `name`, `state`, `targetingType` and a positive `dailyBudget`. Omit unset
