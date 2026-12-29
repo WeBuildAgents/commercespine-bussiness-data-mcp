@@ -30,6 +30,7 @@ test('one MCP call prepares the whole plan and never approves it',async t=>{
   const name='ppc_amazon_campaign_structure'
   const result=await client.callTool({name,arguments:args})
   assert.ok(!result.isError,JSON.stringify(result.content))
+  assert.ok(JSON.stringify(result.content).includes('https://console.example/execution/action-queue#action-queue-p-title'))
   assert.deepEqual(calls,[['https://api.example/action/v1/amazon/campaign-structures','POST',args]])
   args.campaign.adGroups[1].keywords[2].bid=-1
   assert.ok((await client.callTool({name,arguments:args})).isError)
