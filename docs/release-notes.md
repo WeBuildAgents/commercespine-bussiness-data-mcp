@@ -1,8 +1,8 @@
-# Commerce Spine MCP 0.3.14 preview
+# Commerce Spine MCP 0.3.15 preview
 
-Account capacity denials now include the plan reason and a trusted Billing link. Native briefings keep grace warnings and filtered-account notices. Existing sessions stay connected.
+Use `ppc_amazon_campaign_structure` to submit a complete Amazon campaign for review in one proposal. Follow the returned link to review the groups, ads, targets and keywords. The worker creates the campaign paused and only enables it after all steps succeed if requested. See [Campaign structures](campaign-structures.md) for request and recovery examples.
 
-This release retains the linked review workflow from 0.3.13. Keep 0.3.13 for rollback. No new server migration, permission or credential is required.
+Requires migration 0098 and the matching Action API, worker and Console. Keep 0.3.14 for client rollback. Retain stored plans and receipts during any rollback.
 
 - Codex and Claude Code: extract the ZIP and run `node install.mjs codex` or `node install.mjs claude-code`.
 - Claude Desktop: open the MCPB bundle and review the installation prompt.
