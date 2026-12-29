@@ -1,5 +1,6 @@
 import {parseRunConflict} from './run-conflicts.js';
-import {ServiceError} from './client.js';
+import {CapacityError, ServiceError} from './client.js';
+import {capacityFailure} from './capacity.js';
 
 // Only return locally authored messages. Upstream messages, validation text and
 // arbitrary detail values can contain credentials, submitted inputs or provider data.
@@ -70,6 +71,8 @@ function safePath(value: unknown): value is string {
 }
 
 export function nativeError(status: number, body: unknown): ServiceError {
+  const failure = capacityFailure(status, body);
+  if (failure) return new CapacityError(failure);
   const root = record(body);
   const gql = Array.isArray(root.errors) ? record(root.errors[0]) : {};
   const error = record(root.error ?? gql.extensions ?? root);

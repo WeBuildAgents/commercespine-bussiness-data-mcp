@@ -1,4 +1,10 @@
-# Commerce Spine MCP · 0.3.13
+# Commerce Spine MCP · 0.3.14
+
+## Account capacity
+
+A refusal with `ACCOUNT_CAPACITY_BLOCKED` identifies a plan limit. Show the affected account, the ASIN or campaign usage and limit when present, and the [Billing page](https://console.commercespine.com/settings/billing). Treat partial counts as lower bounds. Stop the operation and keep the session. Never retry a denied action, reconnect, or change the plan automatically.
+
+Successful calls can include `capacityWarnings` with a grace deadline. Return the data and explain the warning. If `capacityFiltered` is present, tell the user which accounts were omitted so totals are understood in context.
 
 This distribution includes a self-contained stdio MCP runtime and two operating skills:
 
