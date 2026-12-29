@@ -34,6 +34,15 @@ On `isError: true`, check `structuredContent.code` for `CONFLICT` and inspect ev
 
 The adapter generates guidance locally and omits titles, document bodies and provider text. A suggested action never grants permission to execute a change.
 
+## Review before changing a linked document
+
+Use `ppc_review_prepare` for the exact proposal version. If `linkedImpact` is present, show the current and proposed document revisions, each affected analysis and its pinned revision, and pending proposals. Explain that pending proposals retain their own links and require separate review.
+
+- If access is restricted, stop and ask an authorized reviewer. If a related change is queued or running, wait and refresh.
+- When `canUpdateLinks` is true, ask whether to update every listed analysis in the same approval. Send `linkDecision=update_links` only with explicit authorization.
+- For `linkDecision=document_only`, first warn that old links may block future runs. Obtain explicit confirmation. The reviewer can also leave the proposal pending.
+- On `ppc_proposal_approve`, send the selected decision with `impactHash`, `expectedVersion` and `payloadHash` from that review. Omit both link fields when no impact is returned. Do not retry a conflict or transfer consent across versions. A queued approval is not evidence of completion.
+
 ## Reading and closing runs
 
 Choose the mode on `ppc_native_run_start`. The field `executionMode` belongs to the run, separately from an individual proposal's batch settings. Use `report_only` for a simulation. Verify the API echoes that mode before proceeding. Never prepare or approve proposals in a simulation. Record proposed changes and evidence in the report. On success send `status: "completed"` and an explicit integer `recommendationCount` (zero is valid). If unfinished, include the gap and use the appropriate incomplete status. The server counts proposals from actual links for this attempt. Do not send a proposal count. Run modes cannot change across claims or retries.

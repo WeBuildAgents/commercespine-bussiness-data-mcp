@@ -1,8 +1,8 @@
-# Commerce Spine MCP 0.3.12 preview
+# Commerce Spine MCP 0.3.13 preview
 
-Use `ppc_amazon_catalog` with `entity`, `action` and `adProduct` to retrieve a proposal example, parameter schema and correction for one Ads action. For example, use `{"entity":"keyword","action":"update_status","adProduct":"SPONSORED_BRANDS"}`. Verify the parent IDs and replace every sample value before proposing. Calling the tool without arguments still refreshes the compact index. Proposal approval rules are unchanged.
+Review the effect of a proposed Business Information, SOP or KPI revision on recurring analyses before approval. Reviewers can choose to update all displayed links or approve the document alone. Pending proposals still need a separate review. A changed dependency requires a fresh review.
 
-Update the Action Layer first to enable detailed guides. Older APIs still return their original input hints. Keep the 0.3.10 preview available for rollback. No account credentials are bundled.
+Deploy the compatible Action API and worker with migration 1720000000092 first. This preview retains the catalog guides and run conflict diagnostics from 0.3.12. Keep that preview for rollback. Older clients cannot approve document revisions with linked impact. No account credentials are bundled.
 
 - Codex and Claude Code: extract the ZIP and run `node install.mjs codex` or `node install.mjs claude-code`.
 - Claude Desktop: open the MCPB bundle and review the installation prompt.
