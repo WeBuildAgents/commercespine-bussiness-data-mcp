@@ -1,5 +1,13 @@
 # Commerce Spine Business Data MCP
 
+## Account capacity
+
+A refusal with `ACCOUNT_CAPACITY_BLOCKED` identifies a plan limit. Show the affected account, the ASIN or campaign usage and limit when present, and the [Billing page](https://console.commercespine.com/settings/billing). Treat partial counts as lower bounds. Stop the operation and keep the session. Never retry a denied action, reconnect, or change the plan automatically.
+
+Successful calls can include `capacityWarnings` with a grace deadline. Return the data and explain the warning. If `capacityFiltered` is present, tell the user which accounts were omitted so totals are understood in context.
+
+The native briefing, analyses and start tools expose notices alongside their data. Raw queries keep GraphQL `extensions` and Action responses keep `meta`. Both text and `structuredContent.error` carry the reason on refusal. An HTTP 401 still requires authentication.
+
 Connect Codex, Claude Code or Claude Desktop to Commerce Spine through a local MCP server and two operating skills. Sign in in your browser; credentials stay outside the conversation.
 
 **Preview release:** the package is independently tested. Native recurring-run reporting and proposal workflows require the matching server rollout and migrations 45 and 46. Use `ppc_capabilities` after login to discover what your organization can use. Installing this package does not grant accounts, roles or organization features.
@@ -45,7 +53,7 @@ npm test
 node scripts/build-release.mjs
 ```
 
-Then, in `artifacts/commercespine-mcp-0.3.13`, run `npm ci --omit=dev --ignore-scripts`. Return to the repository root and run `node test/distribution-smoke.mjs artifacts/commercespine-mcp-0.3.13`. The release workflow validates the manifest with the official MCPB packager, packages the runtime and publishes checksummed assets only after tests pass.
+Then, in `artifacts/commercespine-mcp-0.3.14`, run `npm ci --omit=dev --ignore-scripts`. Return to the repository root and run `node test/distribution-smoke.mjs artifacts/commercespine-mcp-0.3.14`. The release workflow validates the manifest with the official MCPB packager, packages the runtime and publishes checksummed assets only after tests pass.
 
 Tests cover stdio discovery, workflow resources, local browser authentication, credential redaction/storage, refresh locking and restricted API routing using fixtures. Distribution checks run the packaged server from an isolated directory. These checks do not constitute a recipient's real-account login, production backend rollout or cross-platform client UI certification.
 

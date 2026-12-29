@@ -1,9 +1,23 @@
+import { capacityFailure } from './capacity.js';
+
 export class ServiceError extends Error {
   constructor(public readonly status: number, public readonly code: string, guidance?: string) {
     super(status === 401 ? "Session expired or revoked. Run sellerplex-ppc login again." :
       [`Service request failed (${status}, ${code}).`, guidance].filter(Boolean).join(" "));
     this.name = "ServiceError";
   }
+}
+
+export class CapacityError extends ServiceError {
+  constructor(readonly diagnostic: NonNullable<ReturnType<typeof capacityFailure>>) {
+    super(diagnostic.code === 'ACCOUNT_CAPACITY_BLOCKED' ? 403 : 409, diagnostic.code,
+      diagnostic.message + ' ' + JSON.stringify(diagnostic.details));
+  }
+}
+
+export function checkCapacity(status: number, value: unknown) {
+  const failure = capacityFailure(status, value);
+  if (failure) throw new CapacityError(failure);
 }
 
 export function serviceOrigin(input: string): string {
@@ -47,11 +61,14 @@ export class ServiceClient implements ApiClient {
     if (!response.ok) {
       // Do not propagate provider bodies: they may contain credentials or another account's evidence.
       const errorBody = await response.json().catch(() => null) as {error?:{code?:unknown}} | null;
+      checkCapacity(response.status, errorBody);
       const code = errorBody?.error?.code;
       throw new ServiceError(response.status, typeof code === "string" && /^[A-Z0-9_]{1,80}$/.test(code) ? code : response.status === 409 ? "conflict" : "request_rejected");
     }
     if (response.status === 204) return { ok: true };
-    return response.json();
+    const value = await response.json();
+    checkCapacity(response.status, value);
+    return value;
   }
 }
 

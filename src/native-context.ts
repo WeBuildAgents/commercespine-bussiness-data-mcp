@@ -1,4 +1,5 @@
-import { type ApiClient, ServiceError } from "./client.js";
+import { type ApiClient, checkCapacity, ServiceError } from "./client.js";
+import { withCapacity } from "./capacity.js";
 
 const recordFields = `
   id scopeId scopeKind accountId revisionId revision reviewState completeness
@@ -55,8 +56,9 @@ export async function nativeContextQuery(client: ApiClient, kind: keyof typeof n
     data?: Record<string, unknown>; errors?: unknown[];
   } | null;
   // HTTP 200 can carry GraphQL errors and partial data. Never present that as a complete bundle.
+  checkCapacity(200, response);
   if (!response || response.errors?.length || !response.data || response.data[field] == null) {
     throw new ServiceError(502, "NATIVE_CONTEXT_UNAVAILABLE");
   }
-  return response.data[field];
+  return withCapacity(response.data[field], response);
 }
