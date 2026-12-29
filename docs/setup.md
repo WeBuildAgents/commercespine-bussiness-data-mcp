@@ -1,4 +1,4 @@
-# Native Commerce Spine MCP setup · 0.3.15
+# Native Commerce Spine MCP setup · 0.3.16
 
 The default runtime connects directly to Commerce Spine. It needs Node.js22+ on Codex/Claude Code; the Claude Desktop MCP bundle uses the app's Node runtime. It needs no Notion key, local service, Docker or local PostgreSQL. The historical `login --service URL` transport is compatibility-only and exposes explicitly separate legacy tools.
 
@@ -22,14 +22,18 @@ Use a separate state directory per harness. The Claude Desktop manifest selects 
 
 ## Connect without exposing credentials
 
-The MCP negotiates and advertises its skills before login. Ask it to connect with `ppc_connect`. Open the returned local browser link yourself, sign in to Commerce Spine and confirm creating/reusing your own agent token. Passwords and raw tokens never enter the model. Then call `ppc_identity` and `ppc_capabilities`.
+The MCP negotiates and advertises its skills before login. Ask it to connect with `ppc_connect`. Open the returned Commerce Spine Console link yourself, sign in to Commerce Spine and confirm the Agent connection. Open the link on the same computer within five minutes. Verify that the callback points to the local port from your request. Wait for **MCP connected** before closing the tab. Passwords and raw tokens never enter the model. Then call `ppc_identity` and `ppc_capabilities`.
 
 Alternative terminal setup:
 ```text
-node server/dist/cli.js login --api https://eb-api.sellerplex.com --console https://ecombrain.sellerplex.com --state-dir ABSOLUTE_PRIVATE_STATE_DIR
+node server/dist/cli.js login --state-dir ABSOLUTE_PRIVATE_STATE_DIR
 node server/dist/cli.js status --state-dir ABSOLUTE_PRIVATE_STATE_DIR
 ```
-Windows protects the saved connection with CurrentUser DPAPI. Unix uses a private0700 directory/0600 file, which does not isolate it from other programs running as that user. Refresh rotation is serialized across processes. Credentials are never placed in the MCP config, browser URL or release archive. A revoked connection uses `ppc_connect` with `reconnect:true`; rejected writes are not automatically retried. Terminal logout revokes the Console refresh session and removes the local connection; the self-owned agent token remains manageable/revocable in the Console.
+Windows protects the saved connection with CurrentUser DPAPI. Unix uses a private0700 directory/0600 file, which does not isolate it from other programs running as that user. The signed-in Console returns the agent credential to the local browser callback in a URL fragment. The callback clears the fragment and sends the result to the same loopback listener. The listener checks state and verifies the active agent through /api/v1/connect/me before saving. Never copy the callback URL or a token into a chat. Existing signed-in sessions continue to work. Reconnect with ppc_connect and reconnect:true after revocation. Logout removes the local connection. Revoke the agent token in Console > API Tokens to end its access.
+
+### Connection scope
+
+New connections use an Agent token. The MCP does not collect a password or receive the browser session. Data queries, Action proposals and assigned runs use the existing account and role grants. Check ppc_capabilities for availability. When consoleSession is false, use the Console for metadata management, Business preview, scoped library browsing and KPI catalog/results. A CONSOLE_SESSION_REQUIRED response does not call for a new token. Existing session-based clients keep their refresh and logout behavior.
 
 ## Choose the workflow
 

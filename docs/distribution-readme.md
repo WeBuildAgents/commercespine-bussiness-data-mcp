@@ -1,4 +1,4 @@
-# Commerce Spine MCP · 0.3.15
+# Commerce Spine MCP · 0.3.16
 
 ## Account capacity
 
@@ -13,7 +13,7 @@ This distribution includes a self-contained stdio MCP runtime and two operating 
 
 For Codex, extract this archive and run `node install.mjs codex`. For Claude Code, run `node install.mjs claude-code`. Both support `--dry-run`, preserve unrelated configuration, and refuse existing server/skill collisions. Claude Desktop users open the `.mcpb` file instead. All modes use the same MCP tools, skills and contracts. See [setup](server/docs/setup.md) for manual configuration and updates.
 
-After installation, restart the harness, call `ppc_connect`, complete the local browser sign-in yourself, then check `ppc_identity` and `ppc_capabilities`. Do not paste passwords or API keys into the assistant. Native mode needs no Notion, Docker, local service or local database. No schedules, approvals, provider changes or new user roles are activated by installation.
+After installation, restart the harness, call `ppc_connect`, complete the Commerce Spine Console sign-in yourself, then check `ppc_identity` and `ppc_capabilities`. Do not paste passwords or API keys into the assistant. Native mode needs no Notion, Docker, local service or local database. No schedules, approvals, provider changes or new user roles are activated by installation.
 
 The server prerequisites are identified in `server/release.json`. Capability discovery reports approval separately for Amazon Ads and Business Data. For an explicit change, the MCP can submit the exact reviewed version for approval when its role and token delegation permit it. The authenticated Console handles human review and KPI impact decisions. The Action worker executes approved changes.
 

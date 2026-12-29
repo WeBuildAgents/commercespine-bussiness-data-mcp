@@ -1,3 +1,4 @@
+import {agentIdentity, defaultApi, defaultConsole} from './native-login.js';
 import {type ApiClient, CapacityError, checkCapacity, ServiceError, serviceOrigin} from './client.js';
 import {type Session, SessionStore} from './store.js';
 import {assertReadOnlyGraphql} from './server.js';
@@ -5,7 +6,7 @@ import {checkProposal} from './proposal-preflight.js';
 import {nativeError} from './native-errors.js';
 
 export interface NativeCredentials {
-  accessToken:string; refreshToken:string; expiresAt:number;
+  accessToken?:string; refreshToken?:string; expiresAt?:number;
   agentToken:string; agentTokenId:string; userId:string; organizationId:string;
 }
 export type NativeSession=Session & {mode:'native';consoleOrigin:string;credentials:NativeCredentials};
@@ -41,7 +42,7 @@ export class NativeClient implements ApiClient {
 
   private serial:Promise<unknown>=Promise.resolve();
   private connecting?:{ready:Promise<string>;done:Promise<void>};
-  constructor(private store:SessionStore,private fetcher:typeof fetch=fetch,private defaults={api:'https://eb-api.sellerplex.com',console:'https://ecombrain.sellerplex.com'}){serviceOrigin(defaults.api);serviceOrigin(defaults.console)}
+  constructor(private store:SessionStore,private fetcher:typeof fetch=fetch,private defaults={api:defaultApi,console:defaultConsole}){serviceOrigin(defaults.api);serviceOrigin(defaults.console)}
   private async connect(reconnect:boolean){
     if(isNativeSession(await this.store.load())&&!reconnect)return {status:'already_connected',next:'Call ppc_identity; use reconnect=true if the session was revoked.'};
     if(!this.connecting){
@@ -50,11 +51,14 @@ export class NativeClient implements ApiClient {
       const state={ready,done:Promise.resolve()};this.connecting=state;
       state.done=nativeLogin({...this.defaults,store:this.store,fetcher:this.fetcher,showUrl:async url=>show(url)}).catch(()=>{fail(new Error('Native setup failed. Retry ppc_connect.'))}).finally(()=>{if(this.connecting===state)this.connecting=undefined});
     }
-    return {status:'awaiting_human_sign_in',verificationUrl:await this.connecting.ready,expiresInSeconds:300,instructions:'Open this local link yourself, sign in and confirm the MCP connection. Never paste a password or token into chat. After connecting, call ppc_identity.'};
+    return {status:'awaiting_human_sign_in',verificationUrl:await this.connecting.ready,expiresInSeconds:300,instructions:'Open the Commerce Spine Console link, confirm your account and choose Agent. Return here when MCP connected appears. Never paste a password or token into chat. After connecting, call ppc_identity.'};
   }
   private async api(session:NativeSession,method:Method,path:string,body?:unknown,agent=false):Promise<any>{
+    if (!agent && !session.credentials.accessToken) {
+      throw new ServiceError(403,'CONSOLE_SESSION_REQUIRED','This operation requires a Console session. Open the Commerce Spine Console.');
+    }
     const origin=serviceOrigin(session.origin);
-    const response=await this.fetcher(origin+path,{method,headers:{authorization:'Bearer '+(agent?session.credentials.agentToken:session.credentials.accessToken),'content-type':'application/json','x-ppc-adapter-version':'0.3.15'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(65000)});
+    const response=await this.fetcher(origin+path,{method,headers:{authorization:'Bearer '+(agent?session.credentials.agentToken:session.credentials.accessToken),'content-type':'application/json','x-ppc-adapter-version':'0.3.16'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(65000)});
     if(!response.ok)throw nativeError(response.status,await response.json().catch(()=>null));
     if(response.status===204)return {ok:true};
     const value=await response.json();
@@ -64,7 +68,7 @@ export class NativeClient implements ApiClient {
   private async session():Promise<NativeSession>{
     const refresh=async()=>{
       const current=await this.store.load();if(!isNativeSession(current))throw new ServiceError(401,'NATIVE_LOGIN_REQUIRED');
-      if(current.credentials.expiresAt<Date.now()+30000){
+      if(current.credentials.refreshToken && current.credentials.expiresAt !== undefined && current.credentials.expiresAt<Date.now()+30000){
         const response=await this.fetcher(serviceOrigin(current.origin)+'/api/v1/auth/refresh',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({refreshToken:current.credentials.refreshToken}),redirect:'error',signal:AbortSignal.timeout(20000)});
         if(!response.ok)throw new ServiceError(401,'NATIVE_LOGIN_REQUIRED');
         const auth=object((await response.json()).data);
@@ -80,6 +84,21 @@ export class NativeClient implements ApiClient {
     if(method==='POST'&&path==='/v1/native/connect')return this.connect(object(body).reconnect===true);
     const s=await this.session();
     if(method==='GET'&&path==='/v1/me'){
+      if (!s.credentials.accessToken) {
+        const p = await agentIdentity(s.origin, s.credentials.agentToken, this.fetcher);
+        if (p.id !== s.credentials.userId || p.organization.id !== s.credentials.organizationId ||
+            p.connectionId !== s.credentials.agentTokenId) throw new ServiceError(403,'CURRENT_IDENTITY_REQUIRED');
+        const user = {id:p.id,organizationId:p.organization.id,email:p.email,displayName:p.displayName,roleCodes:p.roleCodes};
+        try {
+          const result = await this.api(s,'POST','/graphql',{query:'query MCPAccounts { amazonAccounts { id } }'},true);
+          if (!result.errors?.length && Array.isArray(result.data?.amazonAccounts)) {
+            return {user,accounts:result.data.amazonAccounts.map((a:{id:string})=>a.id),transport:'native'};
+          }
+        } catch (error) {
+          if (error instanceof CapacityError || !(error instanceof ServiceError) || error.status !== 403) throw error;
+        }
+        return {user,accounts:[],accountsUnavailable:true,transport:'native'};
+      }
       const profile=object((await this.api(s,'GET','/api/v1/users/me')).data);
       if(profile.id!==s.credentials.userId||profile.organization?.id!==s.credentials.organizationId||profile.status!=='ACTIVE'||profile.mustResetPassword)throw new ServiceError(403,'CURRENT_IDENTITY_REQUIRED');
       let accounts=profile.effectiveAccountIds;
@@ -90,7 +109,7 @@ export class NativeClient implements ApiClient {
       return {user:{id:profile.id,organizationId:profile.organization.id,displayName:profile.displayName,email:profile.email,roleCodes:profile.roleCodes,role:profile.roleCodes?.includes('ORG_ADMIN')?'Admin':'Member'},accounts,transport:'native'};
     }
     if(method==='GET'&&path==='/v1/native/capabilities'){
-      const capabilities:Record<string,unknown>={transport:'native',adapterVersion:'0.3.15',apiOrigin:s.origin,consoleOrigin:s.consoleOrigin,skills:['sellerplex-automation','sellerplex-business'],nativeHistory:true};
+      const capabilities:Record<string,unknown>={transport:'native',adapterVersion:'0.3.16',apiOrigin:s.origin,consoleOrigin:s.consoleOrigin,skills:['sellerplex-automation','sellerplex-business'],nativeHistory:true,consoleSession:!!s.credentials.accessToken};
       for(const [key,endpoint,agent] of [['business','/action/v1/business/catalog',true],['assignments','/action/v1/automation/assignments',true],['metadata','/api/v1/automation/metadata/tags',false],['approval','/action/v1/action-proposals/approval-capabilities',true]] as const){
         try{const value=await this.api(s,'GET',endpoint,undefined,agent);capabilities[key]={available:true,...(key==='business'?{catalog:value.data}:{}),...(key==='assignments'?{assignedAnalysisCount:value.data?.length}:{}),...(key==='approval'?object(value.data):{})}}
         catch(error){if(error instanceof CapacityError || !(error instanceof ServiceError))throw error;capabilities[key]={available:false,status:error.status,reason:error.status===404?'backend_upgrade_required':error.status===403?'not_currently_authorized':'unavailable'}}
@@ -117,7 +136,8 @@ export class NativeClient implements ApiClient {
       const value=await this.api(s,'GET',path.replace('/v1/native/business/proposals','/action/v1/action-proposals'),undefined,true);return {...value,data:(value.data??[]).filter((p:any)=>p.domain==='BUSINESS')};
     }
     if(method==='POST'&&path==='/v1/native/business/proposals')return this.api(s,'POST','/action/v1/action-proposals',body,true);
-    const campaignLink=(id:string)=>s.consoleOrigin+'/execution/action-queue#action-queue-'+encodeURIComponent(id)+'-title';
+    // Older Consoles drop the proposal anchor when inserting the default range and comparison.
+    const campaignLink=(id:string)=>s.consoleOrigin+'/execution/action-queue?range=7&compare=0#action-queue-'+encodeURIComponent(id)+'-title';
     if(method==='POST'&&path==='/v1/native/campaign-structures'){
       const created=await this.api(s,'POST','/action/v1/amazon/campaign-structures',body,true);
       const id=created?.proposalId??created?.data?.proposalId;
@@ -163,7 +183,9 @@ export class NativeClient implements ApiClient {
     if((method==='GET'&&/^\/v1\/native\/automation\/assignments$/.test(parsed.pathname))||(method==='POST'&&path==='/v1/native/automation/runs')||(method==='GET'&&new RegExp('^/v1/native/automation/runs/'+identifier+'$').test(path))||(method==='POST'&&new RegExp('^/v1/native/automation/runs/'+identifier+'/(heartbeat|complete)$').test(path))||(method==='GET'&&new RegExp('^/v1/native/automation/proposals/'+identifier+'$').test(path)))return this.api(s,method,path.replace('/v1/native/automation','/action/v1/automation'),body,true);
     if(path==='/v1/settings'&&method==='GET')return {timezone:s.preferences?.timezone,accountIds:s.preferences?.accountIds??[],schedule:s.preferences?.schedule,installedScheduler:false};
     if(path==='/v1/settings'&&method==='PATCH'){s.preferences=object(body);await this.store.save(s);return {saved:true,installedScheduler:false}}
-    if(path==='/v1/logout'&&method==='POST'){await this.api(s,'POST','/api/v1/auth/logout',{refreshToken:s.credentials.refreshToken});return {ok:true,localSessionRevoked:true,agentTokenRetained:true}}
+    if(path==='/v1/logout'&&method==='POST'){
+      if (!s.credentials.refreshToken) return {ok:true,localSessionRevoked:true,agentTokenRetained:true};
+      await this.api(s,'POST','/api/v1/auth/logout',{refreshToken:s.credentials.refreshToken});return {ok:true,localSessionRevoked:true,agentTokenRetained:true}}
     throw new ServiceError(400,'UNSUPPORTED_NATIVE_ROUTE');
   }
 }
