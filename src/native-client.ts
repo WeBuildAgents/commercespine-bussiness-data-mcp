@@ -111,11 +111,17 @@ export class NativeClient implements ApiClient {
       const value=await this.api(s,'GET',path.replace('/v1/native/business/proposals','/action/v1/action-proposals'),undefined,true);return {...value,data:(value.data??[]).filter((p:any)=>p.domain==='BUSINESS')};
     }
     if(method==='POST'&&path==='/v1/native/business/proposals')return this.api(s,'POST','/action/v1/action-proposals',body,true);
+    const campaignLink=(id:string)=>s.consoleOrigin+'/execution/action-queue#action-queue-'+encodeURIComponent(id)+'-title';
+    if(method==='POST'&&path==='/v1/native/campaign-structures'){
+      const created=await this.api(s,'POST','/action/v1/amazon/campaign-structures',body,true);
+      const id=created?.proposalId??created?.data?.proposalId;
+      return typeof id==='string'?{...created,reviewUrl:campaignLink(id)}:created;
+    }
     if(method==='POST'&&path==='/v1/native/amazon-proposals')return this.prepareAmazon(s,'/action/v1/action-proposals/direct-amazon',body);
     const approval = new RegExp('^/v1/native/proposals/('+identifier+')/approve$').exec(path);
     if(method==='POST'&&approval)return this.api(s,'POST','/action/v1/action-proposals/'+approval[1]+'/approve',{...object(body),delegated:true},true);
     const review=new RegExp('^/v1/native/review/('+identifier+')$').exec(path);
-    if(method==='GET'&&review){let detail=await this.api(s,'GET','/action/v1/action-proposals/'+review[1],undefined,true);if(detail.data?.domain==='AMAZON'){try{const linked=await this.api(s,'GET','/action/v1/automation/proposals/'+review[1],undefined,true);detail={...detail,...linked,data:{...detail.data,...linked.data}}}catch(error){if(!(error instanceof ServiceError&&[403,404].includes(error.status)))throw error}}return {...detail,reviewUrl:s.consoleOrigin+'/execution/action-queue?proposal='+encodeURIComponent(review[1]!)}}
+    if(method==='GET'&&review){let detail=await this.api(s,'GET','/action/v1/action-proposals/'+review[1],undefined,true);if(detail.data?.domain==='AMAZON'){try{const linked=await this.api(s,'GET','/action/v1/automation/proposals/'+review[1],undefined,true);detail={...detail,...linked,data:{...detail.data,...linked.data}}}catch(error){if(!(error instanceof ServiceError&&[403,404].includes(error.status)))throw error}}return {...detail,reviewUrl:detail.data?.items?.[0]?.structure_jsonb?campaignLink(review[1]!):s.consoleOrigin+'/execution/action-queue?proposal='+encodeURIComponent(review[1]!)}}
     const proposal=new RegExp('^/v1/native/business/proposals/('+identifier+')(\\/cancel)?$').exec(path);
     if(proposal){
       const upstream='/action/v1/action-proposals/'+proposal[1];const detail=await this.api(s,'GET',upstream,undefined,true);
