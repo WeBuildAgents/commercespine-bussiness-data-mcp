@@ -2,11 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 // Staging only. No credentials, account, valid payload or external provider call.
+// Run with CS_STAGING_SMOKE=1 node --test test/staging-campaign-structure.test.mjs
+const stagingCheck=process.env.CS_STAGING_SMOKE==='1'?test:test.skip
 const origin='https://staging-console.commercespine.com'
 const request=(path,options={})=>fetch(origin+path,{
   ...options,redirect:'error',signal:AbortSignal.timeout(20000),
 })
-test('staging rejects unauthenticated campaign structure submissions',async()=>{
+stagingCheck('staging rejects unauthenticated campaign structure submissions',async()=>{
   const res=await request('/action/v1/amazon/campaign-structures',{
     method:'POST',headers:{'content-type':'application/json'},body:'{}',
   })
@@ -18,7 +20,7 @@ test('staging rejects unauthenticated campaign structure submissions',async()=>{
   assert.ok([401,403].includes(res.status))
   assert.match(res.headers.get('content-type')??'',/json/i)
 })
-test('staging serves the new Action Queue review from the Console entrypoint',async()=>{
+stagingCheck('staging serves the new Action Queue review from the Console entrypoint',async()=>{
   const index=await request('/')
   assert.equal(index.status,200)
   const html=await index.text()
