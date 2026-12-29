@@ -34,7 +34,7 @@ Download assets from [Releases](https://github.com/WeBuildAgents/commercespine-b
 
 The ZIP includes production dependencies; no npm install is needed for a release. CLI installation registers the MCP and copies both skills. Add `--dry-run` to inspect the plan. Existing server entries or skills are preserved; follow [updates and manual configuration](docs/setup.md) for an existing installation. Keep the extracted directory at its registered path.
 
-Restart your client. Ask it to call `ppc_connect`, open the returned local browser link, sign in to Commerce Spine and confirm your connection. Then ask for `ppc_identity` and `ppc_capabilities`. If login is pending, finish the browser flow before asking again. Do not paste credentials into the agent.
+Restart your client. Ask it to call `ppc_connect`, open the returned Commerce Spine Console link, sign in to Commerce Spine and confirm your connection. Then ask for `ppc_identity` and `ppc_capabilities`. If login is pending, finish the browser flow before asking again. Do not paste credentials into the agent.
 
 ## What the agent learns
 
@@ -53,9 +53,9 @@ npm test
 node scripts/build-release.mjs
 ```
 
-Then, in `artifacts/commercespine-mcp-0.3.15`, run `npm ci --omit=dev --ignore-scripts`. Return to the repository root and run `node test/distribution-smoke.mjs artifacts/commercespine-mcp-0.3.15`. The release workflow validates the manifest with the official MCPB packager, packages the runtime and publishes checksummed assets only after tests pass.
+Then, in `artifacts/commercespine-mcp-0.3.16`, run `npm ci --omit=dev --ignore-scripts`. Return to the repository root and run `node test/distribution-smoke.mjs artifacts/commercespine-mcp-0.3.16`. The release workflow validates the manifest with the official MCPB packager, packages the runtime and publishes checksummed assets only after tests pass.
 
-Tests cover stdio discovery, workflow resources, local browser authentication, credential redaction/storage, refresh locking and restricted API routing using fixtures. Distribution checks run the packaged server from an isolated directory. These checks do not constitute a recipient's real-account login, production backend rollout or cross-platform client UI certification.
+Tests cover stdio discovery, workflow resources, Console authorization and loopback callback validation, credential redaction/storage, refresh locking and restricted API routing using fixtures. Distribution checks run the packaged server from an isolated directory. These checks do not constitute a recipient's real-account login, production backend rollout or cross-platform client UI certification.
 
 See [setup and operations](docs/setup.md), [native context](docs/native-context.md) and [release compatibility](release.json). This repository contains generic runtime code and instructions, without customer records or saved sessions. The source is public; no open-source license is granted by this repository. Contact SellerPlex for redistribution terms.
 

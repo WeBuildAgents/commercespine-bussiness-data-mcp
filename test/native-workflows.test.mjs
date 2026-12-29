@@ -5,7 +5,6 @@ import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {createServer} from '../dist/server.js';
 import {NativeClient} from '../dist/native-client.js';
-import {nativeLogin} from '../dist/native-login.js';
 import {SessionStore} from '../dist/store.js';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -201,15 +200,6 @@ test('MCP claim, heartbeat, proposal and closure preserve exact native claim ide
  await client.callTool({name:'ppc_native_proposal_prepare',arguments:{runId:uuids.run,requestId:uuids.claim,key:'campaign-1-budget',evidence:[{queryId:'q1'}],rationale:'Protocol rule',expectedEffect:'Improve target',proposal:{kpiTargets:[{targetId:'target',revisionId:'revision'}]}}});
  await client.callTool({name:'ppc_native_run_complete',arguments:{runId:uuids.run,requestId:uuids.claim,status:'partial',summary:'Missing data',checks:[{status:'inconclusive'}],sources:[{queryId:'q1'}],errors:[{reason:'missing_day'}]}});
  assert.equal(calls.length,4);assert.ok(calls.every(c=>c[2].requestId===uuids.claim));assert.equal(calls[3][2].status,'partial');assert.equal(calls[3][2].errors[0].reason,'missing_day');assert.equal(calls[2][1],`/v1/native/automation/runs/${uuids.run}/proposals`);
-});
-
-test('browser login binds origin/nonce/consent, stores protected native credentials, and exposes none to the model',async()=>{
- const store={value:undefined,async load(){return this.value},async save(v){this.value=v}};let url;const calls=[];
- const pending=nativeLogin({api:'https://api.example',console:'https://console.example',store,timeoutMs:10000,showUrl:async link=>{url=link;const page=await fetch(link);const html=await page.text();assert.match(html,/consent/);assert.equal(page.headers.get('referrer-policy'),'same-origin');const nonce=new URL(link).searchParams.get('state');
-  const evil=await fetch(link,{method:'POST',headers:{origin:'https://evil.example','content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({nonce,email:'me@example.com',password:'never-return',consent:'yes'})});assert.equal(evil.status,403);
-  const ok=await fetch(link,{method:'POST',headers:{origin:new URL(link).origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({nonce,email:'me@example.com',password:'never-return',consent:'yes'})});assert.equal(ok.status,200);assert.doesNotMatch(await ok.text(),/never-return|jwt-secret|raw-agent/);
- },fetcher:async(path,options)=>{calls.push({path,options});if(path.endsWith('/login'))return Response.json({data:{accessToken:'jwt-secret',refreshToken:'refresh-secret',expiresIn:3600}});if(path.endsWith('/me'))return Response.json({data:{id:'user_1',organization:{id:'org_1',status:'ACTIVE'},status:'ACTIVE',roleCodes:['ORG_CUSTOM_ANALYST']}});return Response.json({data:{rawToken:'raw-agent',token:{id:'t1',ownerUserId:'user_1',status:'ACTIVE'}}})}});
- await pending;assert.equal(store.value.mode,'native');assert.equal(store.value.credentials.agentToken,'raw-agent');assert.equal(calls.length,3);assert.ok(url.startsWith('http://127.0.0.1:'));
 });
 
 test('fresh stdio install negotiates native tools before login and skill installer includes references',async t=>{

@@ -6,7 +6,7 @@ const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/),text=z.string().min(1).max(10
 const query=(path:string,args:Record<string,unknown>)=>{const q=new URLSearchParams();for(const [k,v] of Object.entries(args))if(v!==undefined)q.set(k,String(v));return path+(q.size?'?'+q:'')};
 
 export function registerNativeTools(tool:Register,client:ApiClient){
-  tool('ppc_connect','Start protected native browser sign-in and return a local setup link. The human enters credentials and confirms connection directly in that browser. Never ask for passwords/API keys in chat. After connecting, call ppc_identity. Set reconnect=true only to renew a revoked/expired connection.',{reconnect:z.boolean().default(false)},false,args=>client.request('POST','/v1/native/connect',args));
+  tool('ppc_connect','Open the Commerce Spine Console for sign-in and explicit Agent authorization. Never ask for passwords/API keys in chat. After connecting, call ppc_identity. Set reconnect=true only to renew a revoked/expired connection.',{reconnect:z.boolean().default(false)},false,args=>client.request('POST','/v1/native/connect',args));
   tool('ppc_capabilities','Discover current permissions, installed release and approval capabilities for Amazon Ads and Business Data from the API.',{},true,()=>client.request('GET','/v1/native/capabilities'));
   tool('ppc_business_scopes','List native Client → Brand → Account → Exception registrations. Follow pagination; do not infer canonical IDs from names.',{after:id.optional()},true,args=>client.request('GET',query('/v1/native/scopes',args)));
   const runStatuses = ['running','completed','no_action','failed','partial','interrupted'] as const;
