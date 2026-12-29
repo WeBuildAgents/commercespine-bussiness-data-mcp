@@ -111,6 +111,8 @@ export class NativeClient implements ApiClient {
       const value=await this.api(s,'GET',path.replace('/v1/native/business/proposals','/action/v1/action-proposals'),undefined,true);return {...value,data:(value.data??[]).filter((p:any)=>p.domain==='BUSINESS')};
     }
     if(method==='POST'&&path==='/v1/native/business/proposals')return this.api(s,'POST','/action/v1/action-proposals',body,true);
+    if(method==='POST'&&path==='/v1/native/campaign-structures')
+      return this.api(s,'POST','/action/v1/amazon/campaign-structures',body,true);
     if(method==='POST'&&path==='/v1/native/amazon-proposals')return this.prepareAmazon(s,'/action/v1/action-proposals/direct-amazon',body);
     const approval = new RegExp('^/v1/native/proposals/('+identifier+')/approve$').exec(path);
     if(method==='POST'&&approval)return this.api(s,'POST','/action/v1/action-proposals/'+approval[1]+'/approve',{...object(body),delegated:true},true);
