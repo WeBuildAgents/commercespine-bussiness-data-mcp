@@ -100,6 +100,18 @@ export function registerNativeTools(tool:Register,client:ApiClient){
       return {...response,data:response.data.filter(row=>row?.entity===entity &&
         (!action || row.action===action) && (!adProduct || row.adProduct===adProduct))};
     });
+  tool('ppc_amazon_campaign_structure',
+    'Prepare ONE pending campaign for human review. This never publishes. Use a stable UUID requestId for the same plan only. Supply campaign creation fields from ppc_amazon_catalog and nested adGroups. Use no campaignId or adGroupId. The worker creates the campaign paused and enables only after all children succeed if the approved state is ENABLED. Review the complete tree with ppc_review_prepare.',
+    { requestId:uuid,resumeFromAttempt:z.number().int().positive().optional().describe('Only on explicit retry of a known rejection. Repeat the original plan and requestId with the failed attempt number. Never retry UNKNOWN.'),amazonAccountId:id,adProduct:z.enum(['SPONSORED_PRODUCTS','SPONSORED_BRANDS','SPONSORED_DISPLAY']),
+      campaign:z.object({ name:text,state:z.enum(['PAUSED','ENABLED']),targetingType:z.enum(['MANUAL','AUTO']),
+        dailyBudget:z.union([z.number().positive(),z.object({amount:z.number().positive(),currency:z.string().optional()}).strict()]),
+        adGroups:z.array(z.object({name:text,state:z.enum(['ENABLED','PAUSED']).optional(),defaultBid:z.number().positive().optional(),
+          keywords:z.array(z.object({keywordText:text,matchType:z.enum(['EXACT','PHRASE','BROAD']),bid:z.number().positive().optional(),
+            state:z.enum(['ENABLED','PAUSED']).optional()}).strict()).optional(),
+          productAds:z.array(json).optional(),negativeKeywords:z.array(json).optional(),productTargets:z.array(json).optional(),
+          negativeProductTargets:z.array(json).optional()}).strict()).min(1)
+      }).passthrough(),kpiTargets:z.array(json).optional() },
+    false,args=>client.request('POST','/v1/native/campaign-structures',args));
   tool('ppc_amazon_propose','Prepare a pending proposal for an explicitly requested Amazon Ads change. Look up the action in the catalog and supply the exact account, target and parameters. Reuse the same requestId for a retry.',{requestId:uuid,proposal:json},false,args=>client.request('POST','/v1/native/amazon-proposals',args));
   tool('ppc_review_prepare','Read exact versions, hashes and approval permissions. For linkedImpact, present affected analyses, pending proposals and both choices. If blocked, stop and refresh after the other work finishes. Never infer consent to update links.',{proposalIds:z.array(id).min(1).max(100)},true,async({proposalIds})=>{const proposals=[];for(const proposalId of proposalIds)proposals.push(await client.request('GET','/v1/native/review/'+proposalId));return {proposals}});
   tool('ppc_proposal_approve','Request approval of one exact Amazon Ads or Business Data proposal for an explicitly requested change. Use the version and payload hash from ppc_review_prepare. For linkedImpact, ask for explicit approval of update_links (new revisions for all listed analyses) or document_only (old links can block runs). Supply the matching impactHash. Never retry a changed review. Verify completion.',{proposalId:id,expectedVersion:z.number().int().positive(),payloadHash:z.string().regex(/^[a-f0-9]{64}$/),reason:z.string().max(2000).optional(),

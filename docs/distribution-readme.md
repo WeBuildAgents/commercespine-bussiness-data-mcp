@@ -1,4 +1,4 @@
-# Commerce Spine MCP · 0.3.14
+# Commerce Spine MCP · 0.3.15
 
 ## Account capacity
 
